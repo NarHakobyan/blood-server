@@ -31,10 +31,11 @@ pub service Auth {
     @aorta.public
     fn login(login: Login) -> SignedIn fails { aorta.Refused }
 
+    /// Creates a user from JSON, or from a form that may also have an `avatar` image.
     @http.post(path: "/register")
-    @http.body(registration)
+    @http.request(req)
     @aorta.public
-    fn register(registration: Registration) -> UserView fails { aorta.Refused }
+    fn register(req: http.Request) -> UserView fails { aorta.Refused }
 }
 
 /// Routes that moved to version 1 of the API, under `/v1/auth`.
@@ -46,7 +47,7 @@ pub service AuthV1 {
     fn me() -> UserView fails { aorta.Refused }
 }
 
-pub layer Auth.Live(keys: TokenKeys): Auth needs { sql.Db, aorta.Refusals, std.Log, std.sys.Random, std.sys.Clock } {
+pub layer Auth.Live(keys: TokenKeys): Auth needs { sql.Db, aorta.Refusals, Images, std.Log, std.sys.Random, std.sys.Clock } {
     fn login(login: Login) -> SignedIn fails { aorta.Refused } {
         let email: str = login.email
         let found = find_account(sql"email = $email") catch { e => fail database_failed(e) }
@@ -59,7 +60,10 @@ pub layer Auth.Live(keys: TokenKeys): Auth needs { sql.Db, aorta.Refusals, std.L
         SignedIn { user: account.view(), access_token: token }
     }
 
-    fn register(registration: Registration) -> UserView fails { aorta.Refused } {
+    fn register(req: http.Request) -> UserView fails { aorta.Refused } {
+        let form = aorta.read_form<Registration>(req)?
+        let registration = form.value
+        let avatar: Option<str> = match form.files.find({ f => f.field == "avatar" }) { .Some(file) => .Some(Images.store(file)?), .None => .None }
         let password = hash_password(registration.password) catch { _ => fail aorta.refuse(500, "error.internal") }
         let user = NewUser {
             first_name: registration.first_name.clone(),
@@ -67,7 +71,7 @@ pub layer Auth.Live(keys: TokenKeys): Auth needs { sql.Db, aorta.Refusals, std.L
             email: registration.email.clone(),
             password,
             phone: match registration.phone { .Some(phone) => .Some(phone.clone()), .None => .None },
-            avatar: .None,
+            avatar,
         }
         let account = register_user(user) catch {
             sql.Error.UniqueViolation => fail aorta.refuse(409, "error.unique.email")

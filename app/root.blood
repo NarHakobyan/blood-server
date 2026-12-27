@@ -35,11 +35,11 @@ pub layer Root.Live: Root needs { Auth, AuthV1, Users, Posts, Health } {
 pub bundle AppModule = { UsersModule, PostsModule, HealthModule, AuthV1.Live, Root.Live, Root.Http.App }
 
 /// The application. What it's given here outlives requests: everything in `run` is made anew for each.
-pub layer App.Live(pool: sql.pg.Pool, keys: TokenKeys, texts: Texts): aorta.App
-    needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.Log } {
+pub layer App.Live(pool: sql.pg.Pool, keys: TokenKeys, texts: Texts, bucket: Option<aorta.s3.Bucket>): aorta.App
+    needs { http.Client, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.Log } {
     fn guards() -> aorta.Guards fails { aorta.GuardError } { aorta.Guards.new(Root.Http.contract(), Root.access_rules())? }
 
     fn run(mut call: aorta.Call) {
-        provide { aorta.RequestScope(call.scope()), sql.pg.Pooled(pool), Translations.Live(texts), Auth.Live(keys), AppModule } { call.run() }
+        provide { aorta.RequestScope(call.scope()), sql.pg.Pooled(pool), Translations.Live(texts), Images.Live(bucket), Auth.Live(keys), AppModule } { call.run() }
     }
 }

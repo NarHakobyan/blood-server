@@ -6,6 +6,7 @@ Package {
     deps: [
         Dep { name: "aorta", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "aorta.config", caps: [.Env, .Fs] }
+        Dep { name: "aorta.s3", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "config", source: .Blood, caps: [.Env, .Fs] }
         Dep { name: "jwt", source: .Blood, caps: [] }

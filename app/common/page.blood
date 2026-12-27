@@ -8,7 +8,8 @@ pub enum Order {
     Desc,
 }
 
-pub type PageNumber = u64 where self >= 1
+/// The upper bound keeps `OFFSET` from overflowing, which would stop the server.
+pub type PageNumber = u64 where self >= 1 && self <= 1_000_000
 
 pub type PageSize = u64 where self >= 1 && self <= 50
 
@@ -16,7 +17,7 @@ pub type PageSize = u64 where self >= 1 && self <= 50
 @derive(aorta.Input, Eq, Show)
 pub struct PageOptions {
     pub order: Order = Order.Asc,
-    @aorta.Input(must: "be at least 1")
+    @aorta.Input(must: "be from 1 to 1000000")
     pub page: PageNumber = PageNumber(1),
     @aorta.Input(must: "be from 1 to 50")
     pub take: PageSize = PageSize(10),

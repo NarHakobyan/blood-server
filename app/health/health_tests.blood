@@ -1,12 +1,12 @@
 namespace app
 
 test "health is ok while the database answers" {
-    provide { std.sys.Host, std.Log.Null } {
+    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
         let keys = TokenKeys.from(test_settings())?
         let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts) } {
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, .None) } {
             let res = aorta.call(http.TestReq.get("/health"))?
             assert res.status == 200
             assert res.body_text()? == r#"{"status":"ok","info":{"database":{"status":"up"}},"error":{},"details":{"database":{"status":"up"}}}"#
@@ -15,13 +15,13 @@ test "health is ok while the database answers" {
 }
 
 test "without a database, health says so and signing in is unavailable rather than refused" {
-    provide { std.sys.Host, std.Log.Null } {
+    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
         // Nothing listens on port 1.
         let pool = sql.pg.Pool.open_url("postgres://nobody@127.0.0.1:1/none")?
         defer pool.close()
         let keys = TokenKeys.from(test_settings())?
         let texts = test_texts()?
-        provide { Authenticator(pool, keys), App.Live(pool, keys, texts) } {
+        provide { Authenticator(pool, keys), App.Live(pool, keys, texts, .None) } {
             let res = aorta.call(http.TestReq.get("/health"))?
             assert res.status == 503
             assert res.body_text()?.contains(r#""error":{"database":{"status":"down"}}"#)

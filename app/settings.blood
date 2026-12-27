@@ -23,6 +23,30 @@ pub struct Settings {
     pub db_password: std.Redacted<str>,
     pub db_database: str = "awesome_nest_db",
     pub enable_orm_logs: bool = false,
+
+    /// The largest request, which limits uploads: 5 MB.
+    pub max_body: u64 = 5_242_880,
+    pub aws_access_key_id: Option<str> = .None,
+    pub aws_secret_access_key: Option<std.Redacted<str>> = .None,
+    /// Uploads are off until this and both keys are set.
+    pub aws_s3_bucket_name: Option<str> = .None,
+    pub aws_s3_bucket_region: str = "eu-central-1",
+    /// Only for a store that isn't Amazon's, such as MinIO.
+    pub aws_s3_endpoint: Option<str> = .None,
+}
+
+/// Where uploads go, or `.None` while they're off.
+pub fn Settings.bucket(s: Settings) -> Option<aorta.s3.Bucket> {
+    let .Some(name) = s.aws_s3_bucket_name else { return .None }
+    let .Some(id) = s.aws_access_key_id else { return .None }
+    let .Some(secret) = s.aws_secret_access_key else { return .None }
+    .Some(aorta.s3.Bucket {
+        name: name.clone(),
+        aws_region: s.aws_s3_bucket_region.clone(),
+        access_key_id: id.clone(),
+        secret_access_key: std.Redacted.new(secret.expose().to_owned()),
+        endpoint: s.aws_s3_endpoint.clone(),
+    })
 }
 
 pub fn Settings.database(s: Settings) -> sql.pg.PoolConfig {
@@ -44,6 +68,7 @@ pub fn Settings.server(s: Settings) -> aorta.Options {
         addr: if s.public { http.ANY_ADDR } else { http.LOOPBACK },
         workers: s.workers,
         behind_proxy: s.behind_proxy,
+        max_body: s.max_body,
         languages: LANGUAGES.to_vec(),
         cors: .Some(http.CorsConfig {
             allow_origins: [origin.trim() for origin in s.cors_origins.split(",")],
