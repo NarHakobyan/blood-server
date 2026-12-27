@@ -5,12 +5,15 @@ namespace app
 pub struct Health.Status { pub status: str }
 
 /// Tells a load balancer or a person that the server is up.
-@derive(http.Api)
+@derive(http.Api, aorta.Guarded)
 pub service Health {
-    @http.get(path: "/health")
+    @http.get(path: "/")
+    @aorta.public
     fn check() -> Health.Status
 }
 
 pub layer Health.Live: Health {
     fn check() -> Health.Status { Health.Status { status: "ok" } }
 }
+
+pub bundle HealthModule = { Health.Live }

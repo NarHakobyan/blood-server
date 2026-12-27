@@ -14,8 +14,24 @@ cd blood-server
 blood pkg fetch
 blood test
 blood run app.main
-curl http://localhost:8080/health   # in another terminal
 ```
+
+Then, in another terminal:
+
+```sh
+curl localhost:8080/health
+curl -H 'Authorization: Bearer bob-token' -H 'Content-Type: application/json' -d '{"text":"milk"}' localhost:8080/notes
+curl -H 'Authorization: Bearer bob-token' localhost:8080/notes
+curl -X DELETE -H 'Authorization: Bearer ada-token' localhost:8080/notes/1
+```
+
+| Route | Who may call it |
+|---|---|
+| `GET /health` | Anyone |
+| `GET /notes`, `POST /notes` | Any signed-in user |
+| `DELETE /notes/{id}` | Admins |
+
+The example knows two users: `ada-token` is an admin and `bob-token` isn't. Both tokens are public, so they protect nothing.
 
 If you cloned without `--recurse-submodules`, run `git submodule update --init`.
 
@@ -25,7 +41,7 @@ Edits in `aorta/` reach the app straight away. Commit and push inside `aorta/` f
 
 ## Status
 
-Today the app serves `GET /health`. It will become a notes API with users and an admin role, kept in memory, that uses every feature of aorta v0.1.
+A notes API with users and an admin role. Notes are kept in memory, so they're gone when the server stops. It will use every feature of aorta v0.1 as they arrive.
 
 ## License
 

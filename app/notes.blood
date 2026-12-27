@@ -1,0 +1,67 @@
+namespace app
+
+@derive(std.Json, Eq, Show)
+pub struct Note { pub id: u64, pub text: str }
+
+/// What a client sends to add a note.
+@derive(std.Json)
+pub struct Note.Draft { pub text: str }
+
+@derive(http.Api, aorta.Guarded)
+pub service Notes {
+    @http.get(path: "/")
+    @aorta.signed_in
+    fn list() -> Vec<Note>
+
+    @http.post(path: "/", status: 201)
+    @http.body(draft)
+    @aorta.signed_in
+    fn add(draft: Note.Draft) -> Note
+
+    @http.delete(path: "/{id}")
+    @aorta.roles(any: "admin")
+    fn remove(id: u64) fails { std.NotFound }
+}
+
+pub layer Notes.Live: Notes needs { Notes.Store } {
+    fn list() -> Vec<Note> { Notes.Store.list() }
+    fn add(draft: Note.Draft) -> Note { Notes.Store.add(draft.text) }
+    fn remove(id: u64) fails { std.NotFound } { Notes.Store.remove(id)? }
+}
+
+/// Leaves out `Notes.Store`: a module is rebuilt for every request, and the notes have to outlive one.
+pub bundle NotesModule = { Notes.Live }
+
+/// Where notes are kept.
+pub service Notes.Store {
+    fn list() -> Vec<Note>
+    fn add(text: str) -> Note
+    fn remove(id: u64) fails { std.NotFound }
+}
+
+priv struct Shelf { next_id: u64, notes: Vec<Note> }
+
+/// Keeps notes in memory, so they're gone when the server stops.
+pub layer Notes.Store.Memory: Notes.Store {
+    let shelf: std.sync.Shared<std.sync.Mutex<Shelf>> = std.sync.Shared.new_mutex<Shelf>(Shelf { next_id: 1, notes: [] })
+
+    fn list() -> Vec<Note> { std.sync.Shared.with_mutex(shelf, { s => s.notes.clone() }) }
+
+    fn add(text: str) -> Note {
+        std.sync.Shared.with_mutex(shelf, { mut s =>
+            let note = Note { id: s.next_id, text: text.clone() }
+            s.next_id += 1
+            s.notes.push(note.clone())
+            note
+        })
+    }
+
+    fn remove(id: u64) fails { std.NotFound } {
+        let removed = std.sync.Shared.with_mutex(shelf, { mut s =>
+            let before = s.notes.len()
+            s.notes = s.notes.filter({ n => n.id != id })
+            s.notes.len() < before
+        })
+        if !removed { fail std.NotFound {} }
+    }
+}

@@ -1,0 +1,12 @@
+namespace app
+
+/// Knows two users by fixed bearer tokens. For trying the example out: these tokens are public.
+pub layer DemoUsers: aorta.Authenticator {
+    fn authenticate(req: http.Request) -> Option<aorta.User> {
+        match req.bearer() ?? "" {
+            "ada-token" => .Some(aorta.User { id: "ada", roles: ["admin"] })
+            "bob-token" => .Some(aorta.User { id: "bob", roles: [] })
+            _ => .None
+        }
+    }
+}

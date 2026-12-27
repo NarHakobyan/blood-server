@@ -1,0 +1,31 @@
+namespace app
+
+/// Places every module's controller at its path.
+@derive(http.Api, aorta.Guarded)
+pub service Root {
+    @http.mount(path: "/health")
+    @aorta.mounted(rules: Health.access_rules)
+    fn health(mut r: http.At<Health.Http.Routes>) -> http.Response
+
+    @http.mount(path: "/notes")
+    @aorta.mounted(rules: Notes.access_rules)
+    fn notes(mut r: http.At<Notes.Http.Routes>) -> http.Response
+}
+
+pub layer Root.Live: Root needs { Health, Notes } {
+    fn health(mut r: http.At<Health.Http.Routes>) -> http.Response { Health.Http.handle(mut r) }
+    fn notes(mut r: http.At<Notes.Http.Routes>) -> http.Response { Notes.Http.handle(mut r) }
+}
+
+/// Everything one request needs.
+pub bundle AppModule = { HealthModule, NotesModule, Root.Live, Root.Http.App }
+
+pub layer App.Live: aorta.App needs { Notes.Store } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { let _ = Root.Http.Routes.register(mut b, 0)? }
+
+    fn guards() -> aorta.Guards fails { aorta.GuardError } { aorta.Guards.new(Root.Http.contract(), Root.access_rules())? }
+
+    fn handle(mut req: http.Request, user: Option<aorta.User>) -> http.Response {
+        provide { aorta.CurrentUser.Of(user), AppModule } { http.App.handle(mut req) }
+    }
+}
