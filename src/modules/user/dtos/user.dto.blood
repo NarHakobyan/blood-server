@@ -1,0 +1,36 @@
+namespace app
+
+/// A user as the API shows them, which never includes the password.
+@derive(aorta.Output, Eq, Show)
+@aorta.Output(rename_all: "camelCase")
+pub struct UserView {
+    pub id: str,
+    pub created_at: str,
+    pub updated_at: str,
+    pub first_name: Option<str>,
+    pub last_name: Option<str>,
+    pub role: str,
+    pub email: Option<str>,
+    pub avatar: Option<str>,
+    pub phone: Option<str>,
+    /// Only there right after registering.
+    @aorta.Output(omit_none: true)
+    pub is_active: Option<bool> = .None,
+}
+
+pub fn Account.view(a: Account) -> UserView {
+    UserView {
+        id: a.id.clone(),
+        created_at: a.created_at.clone(),
+        updated_at: a.updated_at.clone(),
+        first_name: a.first_name.clone(),
+        last_name: a.last_name.clone(),
+        role: a.role.clone(),
+        email: a.email.clone(),
+        avatar: a.avatar.clone(),
+        phone: a.phone.clone(),
+    }
+}
+
+@derive(aorta.Output, Eq, Show)
+pub struct UserPage { pub data: Vec<UserView>, pub meta: PageMeta }

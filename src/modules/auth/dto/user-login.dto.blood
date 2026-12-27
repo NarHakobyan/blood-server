@@ -1,0 +1,8 @@
+namespace app
+
+@derive(aorta.Input)
+pub struct Login {
+    @aorta.Input(lower: true)
+    pub email: aorta.Email,
+    pub password: str,
+}

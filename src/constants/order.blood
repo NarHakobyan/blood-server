@@ -1,0 +1,9 @@
+namespace app
+
+@derive(Copy, aorta.Input, Eq, Show)
+pub enum Order {
+    @aorta.Input(name: "ASC")
+    Asc,
+    @aorta.Input(name: "DESC")
+    Desc,
+}

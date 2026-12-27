@@ -1,0 +1,62 @@
+namespace app
+
+/// Places every module's controller at its path.
+@derive(http.Api, aorta.Guarded)
+pub service Root {
+    @http.mount(path: "/auth")
+    @aorta.mounted(rules: Auth.access_rules)
+    fn auth(mut r: http.At<Auth.Http.Routes>) -> http.Response
+
+    @http.mount(path: "/v1/auth")
+    @aorta.mounted(rules: AuthV1.access_rules)
+    fn auth_v1(mut r: http.At<AuthV1.Http.Routes>) -> http.Response
+
+    @http.mount(path: "/users")
+    @aorta.mounted(rules: Users.access_rules)
+    fn users(mut r: http.At<Users.Http.Routes>) -> http.Response
+
+    @http.mount(path: "/posts")
+    @aorta.mounted(rules: Posts.access_rules)
+    fn posts(mut r: http.At<Posts.Http.Routes>) -> http.Response
+
+    @http.mount(path: "/health")
+    @aorta.mounted(rules: Health.access_rules)
+    fn health(mut r: http.At<Health.Http.Routes>) -> http.Response
+
+    @http.mount(path: "/")
+    @aorta.mounted(rules: Documentation.access_rules)
+    fn documentation(mut r: http.At<Documentation.Http.Routes>) -> http.Response
+}
+
+pub layer Root.Live: Root needs { Auth, AuthV1, Users, Posts, Health, Documentation } {
+    fn auth(mut r: http.At<Auth.Http.Routes>) -> http.Response { Auth.Http.handle(mut r) }
+    fn auth_v1(mut r: http.At<AuthV1.Http.Routes>) -> http.Response { AuthV1.Http.handle(mut r) }
+    fn users(mut r: http.At<Users.Http.Routes>) -> http.Response { Users.Http.handle(mut r) }
+    fn posts(mut r: http.At<Posts.Http.Routes>) -> http.Response { Posts.Http.handle(mut r) }
+    fn health(mut r: http.At<Health.Http.Routes>) -> http.Response { Health.Http.handle(mut r) }
+    fn documentation(mut r: http.At<Documentation.Http.Routes>) -> http.Response { Documentation.Http.handle(mut r) }
+}
+
+pub bundle AppModule = { UsersModule, PostsModule, AuthModule, Root.Live, Root.Http.App }
+
+/// Parts of the application that can be switched off.
+pub struct Extras {
+    /// Where uploaded images go.
+    pub bucket: Option<aorta.s3.Bucket> = .None,
+    /// The OpenAPI document.
+    pub documentation: Option<str> = .None,
+    /// The NATS server through which other services are reached.
+    pub nats: Option<aorta.nats.Server> = .None,
+    /// Log every query, with how long it took but without its values.
+    pub log_queries: bool = false,
+}
+
+/// The application. What it's given here outlives requests: everything in `run` is made anew for each.
+pub layer App.Live(pool: sql.pg.Pool, keys: TokenKeys, texts: Texts, extras: Extras): aorta.App
+    needs { http.Client, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.Log } {
+    fn guards() -> aorta.Guards fails { aorta.GuardError } { aorta.Guards.new(Root.Http.contract(), Root.access_rules())? }
+
+    fn run(mut call: aorta.Call) {
+        provide { aorta.RequestScope(call.scope()), sql.pg.Pooled(pool), sql.SlowLog(if extras.log_queries { 0 } else { std.u64.MAX }), Translations.Live(texts), Images.Live(extras.bucket), Documentation.Live(extras.documentation), Health.Live(extras.nats), Auth.Live(keys), AppModule } { call.run() }
+    }
+}

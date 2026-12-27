@@ -1,0 +1,23 @@
+namespace app
+
+/// Keeps the images people upload.
+pub service Images {
+    /// Stores `image` where everyone can see it, and answers its key.
+    fn store(image: aorta.Upload) -> str fails { aorta.Refused }
+}
+
+/// Keeps images in `bucket`. Without one, uploads are refused.
+pub layer Images.Live(bucket: Option<aorta.s3.Bucket>): Images needs { http.Client, aorta.Refusals, std.Log, std.sys.Random, std.sys.Clock } {
+    fn store(image: aorta.Upload) -> str fails { aorta.Refused } {
+        let .Some(kind) = image_kind(image) else { fail file_not_image() }
+        let .Some(place) = bucket else { fail aorta.refuse(503, "error.uploadsDisabled") }
+        let id = aorta.Id.new() catch { _ => fail aorta.refuse(500, "error.internal") }
+        let key = "images/${id.text()}.$kind"
+        place.put(key, image.content_type, image.bytes, .PublicRead) catch { e => {
+            let said = "$e"
+            std.Log.error("image store", [.Str("error", said)])
+            fail aorta.refuse(502, "error.uploadFailed")
+        } }
+        key
+    }
+}

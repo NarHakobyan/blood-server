@@ -1,0 +1,4 @@
+namespace app
+
+/// `Auth.Live` isn't here: it's made with the token keys, in `app.module.blood`.
+pub bundle AuthModule = { AuthV1.Live }

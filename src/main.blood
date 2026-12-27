@@ -15,7 +15,7 @@ pub fn main() -> u8 {
             BadTranslation { path } => return stop("$path isn't a JSON file of texts.")
             std.sys.IoError { path, .. } => return stop("$path can't be read.")
         }
-        let document = api_document(settings.api_version) catch { aorta.Undocumented { route, type_name } => return stop("$route uses $type_name, which src/docs/docs.blood doesn't list.") }
+        let document = api_document(settings.api_version) catch { aorta.Undocumented { route, type_name } => return stop("$route uses $type_name, which src/setup-swagger.blood doesn't list.") }
         let documentation: Option<str> = if settings.enable_documentation { .Some(document) } else { .None }
         let pool = sql.pg.Pool.open(settings.database()) catch { e => return stop("The database settings don't work: $e") }
         defer pool.close()

@@ -1,0 +1,13 @@
+namespace app
+
+@derive(aorta.Input)
+@aorta.Input(rename_all: "camelCase")
+pub struct Registration {
+    pub first_name: str,
+    pub last_name: str,
+    @aorta.Input(lower: true)
+    pub email: aorta.Email,
+    pub password: aorta.Password,
+    @aorta.Input(compact: true)
+    pub phone: Option<aorta.Phone>,
+}

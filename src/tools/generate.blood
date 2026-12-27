@@ -1,18 +1,65 @@
 namespace app.tools.generate
 
-// The file a new resource starts from. NAME is `Book`, PLURAL is `Books`, FOLDER is `books`, and SINGLE is `book`.
-priv const RESOURCE: str = r###"namespace app
+// The files of a new module. For `Book books`, NAME is `Book`, PLURAL is `Books`, FOLDER is `books`, SINGLE is
+// `book`, SNAKE is `book` and KEBAB is `book`. For `BlogPost posts`, the last three are `blogPost`, `blog_post`
+// and `blog-post`.
+priv const CREATE_DTO: str = r###"namespace app
 
 @derive(aorta.Input)
 pub struct NAMEDraft { pub name: str }
+"###
 
-/// A row of `FOLDER`, and how the API shows it.
-@derive(sql.Row, aorta.Output, Eq, Show)
+priv const DTO: str = r###"namespace app
+
+/// What the API shows.
+@derive(aorta.Output, Eq, Show)
 @aorta.Output(rename_all: "camelCase")
 pub struct NAMEView { pub id: str, pub created_at: str, pub updated_at: str, pub name: str }
 
+pub fn NAMERow.view(r: NAMERow) -> NAMEView {
+    NAMEView { id: r.id.clone(), created_at: r.created_at.clone(), updated_at: r.updated_at.clone(), name: r.name.clone() }
+}
+
 @derive(aorta.Output, Eq, Show)
 pub struct NAMEPage { pub data: Vec<NAMEView>, pub meta: PageMeta }
+"###
+
+priv const ENTITY: str = r###"namespace app
+
+/// A row of `FOLDER`.
+@derive(sql.Row)
+pub struct NAMERow { pub id: str, pub created_at: str, pub updated_at: str, pub name: str }
+
+priv fn SNAKE_columns() -> sql.Query { sql"id::text AS id, ${iso("created_at")} AS created_at, ${iso("updated_at")} AS updated_at, name" }
+"###
+
+priv const SERVICE: str = r###"namespace app
+
+pub fn create_SNAKE(draft: NAMEDraft) -> NAMERow needs { sql.Db, std.sys.Random, std.sys.Clock } fails { sql.Error, std.os.Errno } {
+    let id = aorta.Id.new()?.text()
+    sql"INSERT INTO FOLDER (id, name) VALUES ($id::uuid, ${draft.name}) RETURNING ${SNAKE_columns()}".returning_one<NAMERow>()?
+}
+
+pub fn list_FOLDER(options: PageOptions) -> NAMEPage needs { sql.Db } fails { sql.Error } {
+    let count = sql"SELECT count(*) FROM FOLDER".scalar<i64>()?
+    let rows = sql"SELECT ${SNAKE_columns()} FROM FOLDER ORDER BY FOLDER.created_at ${options.direction()}, FOLDER.id ${options.window()}".query_as<NAMERow>()?
+    NAMEPage { data: [r.view() for r in rows], meta: PageMeta.of(options, count) }
+}
+
+pub fn find_SNAKE(id: str) -> Option<NAMERow> needs { sql.Db } fails { sql.Error } {
+    sql"SELECT ${SNAKE_columns()} FROM FOLDER WHERE id = $id::uuid".query_opt<NAMERow>()?
+}
+
+/// The changed row, or `.None` if there's no such row.
+pub fn change_SNAKE(id: str, draft: NAMEDraft) -> Option<NAMERow> needs { sql.Db } fails { sql.Error } {
+    sql"UPDATE FOLDER SET name = ${draft.name}, updated_at = now() WHERE id = $id::uuid RETURNING ${SNAKE_columns()}".returning_opt<NAMERow>()?
+}
+
+/// Whether there was such a row.
+pub fn remove_SNAKE(id: str) -> bool needs { sql.Db } fails { sql.Error } { sql"DELETE FROM FOLDER WHERE id = $id::uuid".exec()? > 0 }
+"###
+
+priv const CONTROLLER: str = r###"namespace app
 
 @derive(http.Api, aorta.Guarded)
 pub service PLURAL {
@@ -47,37 +94,53 @@ pub service PLURAL {
 
 pub layer PLURAL.Live: PLURAL needs { sql.Db, aorta.Refusals, std.Log, std.sys.Random, std.sys.Clock } {
     fn create(draft: NAMEDraft) -> NAMEView fails { aorta.Refused } {
-        let id = aorta.Id.new() catch { std.os.Errno { .. } => fail aorta.refuse(500, "error.internal") }
-        sql"INSERT INTO FOLDER (id, name) VALUES (${id.text()}::uuid, ${draft.name}) RETURNING ${FOLDER_columns()}".returning_one<NAMEView>() catch { e => fail database_failed(e) }
+        let row = create_SNAKE(draft) catch { std.os.Errno { .. } => fail aorta.refuse(500, "error.internal"), e => fail database_failed(e) }
+        row.view()
     }
 
-    fn list(options: PageOptions) -> NAMEPage fails { aorta.Refused } {
-        try {
-            let count = sql"SELECT count(*) FROM FOLDER".scalar<i64>()?
-            let rows = sql"SELECT ${FOLDER_columns()} FROM FOLDER ORDER BY FOLDER.created_at ${options.direction()}, FOLDER.id ${options.window()}".query_as<NAMEView>()?
-            NAMEPage { data: rows, meta: PageMeta.of(options, count) }
-        } catch { e => fail database_failed(e) }
-    }
+    fn list(options: PageOptions) -> NAMEPage fails { aorta.Refused } { list_FOLDER(options) catch { e => fail database_failed(e) } }
 
     fn one(id: aorta.Id) -> NAMEView fails { aorta.Refused } {
-        let found = sql"SELECT ${FOLDER_columns()} FROM FOLDER WHERE id = ${id.text()}::uuid".query_opt<NAMEView>() catch { e => fail database_failed(e) }
-        found ?? fail aorta.refuse(404, "error.SINGLENotFound")
+        let found = find_SNAKE(id.text()) catch { e => fail database_failed(e) }
+        let .Some(row) = found else { fail aorta.refuse(404, "error.SINGLENotFound") }
+        row.view()
     }
 
     fn update(id: aorta.Id, draft: NAMEDraft) -> NAMEView fails { aorta.Refused } {
-        let changed = sql"UPDATE FOLDER SET name = ${draft.name}, updated_at = now() WHERE id = ${id.text()}::uuid RETURNING ${FOLDER_columns()}".returning_opt<NAMEView>() catch { e => fail database_failed(e) }
-        changed ?? fail aorta.refuse(404, "error.SINGLENotFound")
+        let changed = change_SNAKE(id.text(), draft) catch { e => fail database_failed(e) }
+        let .Some(row) = changed else { fail aorta.refuse(404, "error.SINGLENotFound") }
+        row.view()
     }
 
     fn remove(id: aorta.Id) fails { aorta.Refused } {
-        let gone = sql"DELETE FROM FOLDER WHERE id = ${id.text()}::uuid".exec() catch { e => fail database_failed(e) }
-        if gone == 0 { fail aorta.refuse(404, "error.SINGLENotFound") }
+        let gone = remove_SNAKE(id.text()) catch { e => fail database_failed(e) }
+        if !gone { fail aorta.refuse(404, "error.SINGLENotFound") }
     }
 }
+"###
+
+priv const MODULE: str = r###"namespace app
 
 pub bundle PLURALModule = { PLURAL.Live }
+"###
 
-priv fn FOLDER_columns() -> sql.Query { sql"id::text AS id, ${iso("created_at")} AS created_at, ${iso("updated_at")} AS updated_at, name" }
+priv const MIGRATION: str = r###"namespace app
+
+priv fn create_FOLDER_table() -> Step {
+    Step {
+        version: VERSION
+        name: "create_FOLDER"
+        up: """
+            CREATE TABLE FOLDER (
+                id uuid PRIMARY KEY,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                name text NOT NULL
+            );
+            """
+        down: "DROP TABLE FOLDER;"
+    }
+}
 "###
 
 priv const TESTS: str = r###"namespace app
@@ -107,62 +170,60 @@ test "FOLDER are created, listed, changed and deleted by those who may" {
 }
 "###
 
-priv const NEXT: str = r###"Wrote src/FOLDER/FOLDER.blood and src/FOLDER/FOLDER_tests.blood. Four things are left:
+priv const NEXT: str = r###"Wrote src/modules/KEBAB and a migration. Four things are left:
 
-1. src/root.blood, in `service Root`:
+1. src/app.module.blood, in `service Root`:
 
     @http.mount(path: "/FOLDER")
     @aorta.mounted(rules: PLURAL.access_rules)
     fn FOLDER(mut r: http.At<PLURAL.Http.Routes>) -> http.Response
 
-2. src/root.blood, in `Root.Live` (add PLURAL to its `needs`) and in `AppModule` (add PLURALModule):
+2. src/app.module.blood, in `Root.Live` (add PLURAL to its `needs`) and in `AppModule` (add PLURALModule):
 
     fn FOLDER(mut r: http.At<PLURAL.Http.Routes>) -> http.Response { PLURAL.Http.handle(mut r) }
 
-3. src/docs/docs.blood, in `api_document`:
+3. src/setup-swagger.blood, in `api_document`:
 
         .with<NAMEDraft>()
         .with<NAMEPage>()
 
-4. src/database/migrations.blood, as the last step of `schema`:
+4. src/database/migrations.blood, at the end of the list in `schema`:
 
-        Step {
-            version: VERSION
-            name: "create_FOLDER"
-            up: """
-                CREATE TABLE FOLDER (
-                    id uuid PRIMARY KEY,
-                    created_at timestamptz NOT NULL DEFAULT now(),
-                    updated_at timestamptz NOT NULL DEFAULT now(),
-                    name text NOT NULL
-                );
-                """
-            down: "DROP TABLE FOLDER;"
-        }
+    create_FOLDER_table()
 
 Then run: sh scripts/test.sh
 "###
 
-/// `blood run app.tools.generate.main -- Book books`: writes a controller, its database code and its
-/// tests for a new kind of thing, and says where to plug it in.
+/// `blood run app.tools.generate.main -- Book books`: writes a module with its controller, service,
+/// entity, DTOs, migration and tests, and says where to plug it in.
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         let args = std.os.args()
         if args.len() != 2 || !is_name(args[0], true) || !is_name(args[1], false) {
-            std.sys.Stdio.eprintln("Give one name like Book and one folder like books: blood run app.tools.generate.main -- Book books")
+            std.sys.Stdio.eprintln("Give one name like Book and its plural like books: blood run app.tools.generate.main -- Book books")
             return 2
         }
-        let folder = args[1].clone()
-        let path = "src/$folder/$folder.blood"
-        if std.sys.Fs.exists(path) ?? true {
-            std.sys.Stdio.eprintln("$path is already there.")
+        let name = args[0].clone()
+        let plural = args[1].clone()
+        let module = "src/modules/${spaced(name, "-")}"
+        if std.sys.Fs.exists(module) ?? true {
+            std.sys.Stdio.eprintln("$module is already there.")
             return 1
         }
+        let start = "$module/${spaced(name, "-")}"
         try {
-            std.sys.Fs.make_dir_all("src/$folder")?
-            std.sys.write_text(path, filled(RESOURCE, args[0], folder))?
-            std.sys.write_text("src/$folder/${folder}_tests.blood", filled(TESTS, args[0], folder))?
-            std.sys.Stdio.eprintln(filled(NEXT, args[0], folder))
+            std.sys.Fs.make_dir_all("$module/dtos")?
+            for (path, template) in [
+                ("$start.controller.blood", CONTROLLER),
+                ("$start.controller_spec.blood", TESTS),
+                ("$start.service.blood", SERVICE),
+                ("$start.entity.blood", ENTITY),
+                ("$start.module.blood", MODULE),
+                ("$module/dtos/${spaced(name, "-")}.dto.blood", DTO),
+                ("$module/dtos/create-${spaced(name, "-")}.dto.blood", CREATE_DTO),
+                ("src/database/migrations/${four_digits(app.schema().len() + 1)}-create-$plural-table.blood", MIGRATION),
+            ] { std.sys.write_text(path, filled(template, name, plural))? }
+            std.sys.Stdio.eprintln(filled(NEXT, name, plural))
             0
         } catch { std.sys.IoError { .. } => { std.sys.Stdio.eprintln("The files can't be written."); 1 } }
     }
@@ -180,8 +241,32 @@ priv fn is_name(text: str, capital: bool) -> bool {
     capital || (first >= 'a' && first <= 'z')
 }
 
+/// `BlogPost` in small letters, with `mark` between its words: `blog-post`.
+priv fn spaced(name: str, mark: str) -> str {
+    let out: str = ""
+    for i in 0..name.len() {
+        if i > 0 && name.byte(i) >= 'A' && name.byte(i) <= 'Z' { out.push(mark) }
+        out.push(std.text.lower(name[i..i + 1]))
+    }
+    out
+}
+
+/// `4` as `0004`, so that files sort in the order they run.
+priv fn four_digits(n: u64) -> str {
+    let out = "$n"
+    while out.len() < 4 { out = "0$out" }
+    out
+}
+
 priv fn filled(template: str, name: str, folder: str) -> str {
     let plural = "${std.text.upper(folder[0..1])}${folder[1..folder.len()]}"
     let version = app.schema().len() + 1
-    template.replace("NAME", name).replace("PLURAL", plural).replace("FOLDER", folder).replace("SINGLE", "${std.text.lower(name[0..1])}${name[1..name.len()]}").replace("VERSION", "$version")
+    template
+        .replace("NAME", name)
+        .replace("PLURAL", plural)
+        .replace("FOLDER", folder)
+        .replace("SINGLE", "${std.text.lower(name[0..1])}${name[1..name.len()]}")
+        .replace("SNAKE", spaced(name, "_"))
+        .replace("KEBAB", spaced(name, "-"))
+        .replace("VERSION", "$version")
 }

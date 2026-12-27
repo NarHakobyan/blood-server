@@ -1,0 +1,6 @@
+namespace app
+
+/// A text in one language.
+@derive(aorta.Input)
+@aorta.Input(rename_all: "camelCase")
+pub struct TextIn { pub language_code: str, pub text: str }

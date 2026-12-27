@@ -1,0 +1,19 @@
+namespace app
+
+priv fn add_user_settings() -> Step {
+    Step {
+        version: 2
+        name: "add_user_settings"
+        up: """
+            CREATE TABLE user_settings (
+                id uuid PRIMARY KEY,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                is_email_verified boolean NOT NULL DEFAULT false,
+                is_phone_verified boolean NOT NULL DEFAULT false,
+                user_id uuid NOT NULL UNIQUE REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE
+            );
+            """
+        down: "DROP TABLE user_settings;"
+    }
+}

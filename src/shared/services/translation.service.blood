@@ -1,0 +1,48 @@
+namespace app
+
+/// Every translated text: `en_US/admin.keywords.admin` is `keywords.admin` in `en_US/admin.json`.
+pub struct Texts { priv by_key: Map<str, str>, priv fallback: str }
+
+pub struct BadTranslation { pub path: str }
+
+/// Reads `<folder>/<language>/<file>.json` for every language.
+pub fn Texts.load(folder: str, fallback: str) -> Texts needs { std.sys.Fs } fails { std.sys.IoError, BadTranslation } {
+    let by_key: Map<str, str> = Map.new()
+    for language in LANGUAGES {
+        for entry in std.sys.Fs.list("$folder/$language")? {
+            let path = "$folder/$language/${entry.name}"
+            if !path.ends_with(".json") { continue }
+            let text = std.sys.Fs.read_text(path) catch { std.Malformed { .. } => fail BadTranslation { path }, e => fail e }
+            let value = std.json.Value.parse(text) catch { std.json.Bad { .. } => fail BadTranslation { path } }
+            let file = entry.name[0..entry.name.len() - 5]
+            flatten(value, "$language/$file", mut by_key)
+        }
+    }
+    Texts { by_key, fallback: fallback.clone() }
+}
+
+priv fn flatten(value: std.json.Value, key: str, mut out: Map<str, str>) {
+    match value {
+        .Str { value: text } => out.insert(key.clone(), text.clone())
+        .Object { keys, values } => { for i in 0..keys.view_of().len() { flatten(values[i], "$key.${keys[i]}", mut out) } }
+        _ => {}
+    }
+}
+
+/// Texts in the language of the current request.
+pub service Translations {
+    /// The text for `key`, in the fallback language if the request's has none, or else `key` itself.
+    fn say(key: str) -> str
+    /// Picks what to show out of things in several languages.
+    fn language() -> Option<str>
+    fn fallback() -> str
+}
+
+pub layer Translations.Live(texts: Texts): Translations needs { aorta.CurrentLanguage } {
+    fn say(key: str) -> str {
+        let wanted = aorta.CurrentLanguage.language() ?? texts.fallback
+        texts.by_key.lookup("$wanted/$key") ?? texts.by_key.lookup("${texts.fallback}/$key") ?? key.clone()
+    }
+    fn language() -> Option<str> { aorta.CurrentLanguage.language() }
+    fn fallback() -> str { texts.fallback.clone() }
+}

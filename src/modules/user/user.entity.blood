@@ -1,0 +1,20 @@
+namespace app
+
+/// A row of `users`. It holds the password's hash, so it can't be printed by accident.
+@derive(sql.Row)
+pub struct Account {
+    pub id: str,
+    pub created_at: str,
+    pub updated_at: str,
+    pub first_name: Option<str>,
+    pub last_name: Option<str>,
+    pub role: str,
+    pub email: Option<str>,
+    pub password: Option<str>,
+    pub phone: Option<str>,
+    pub avatar: Option<str>,
+}
+
+priv fn account_columns() -> sql.Query {
+    sql"id::text AS id, ${iso("created_at")} AS created_at, ${iso("updated_at")} AS updated_at, first_name, last_name, role::text AS role, email, password, phone, avatar"
+}

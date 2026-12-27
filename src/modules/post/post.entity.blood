@@ -1,0 +1,6 @@
+namespace app
+
+@derive(sql.Row)
+priv struct PostRow { id: str, created_at: str, updated_at: str, user_id: str }
+
+priv fn post_columns() -> sql.Query { sql"id::text AS id, ${iso("created_at")} AS created_at, ${iso("updated_at")} AS updated_at, user_id::text AS user_id" }

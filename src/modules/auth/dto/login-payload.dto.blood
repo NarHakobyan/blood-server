@@ -1,0 +1,5 @@
+namespace app
+
+@derive(aorta.Output, Eq, Show)
+@aorta.Output(rename_all: "camelCase")
+pub struct SignedIn { pub user: UserView, pub access_token: AccessToken }

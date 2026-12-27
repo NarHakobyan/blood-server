@@ -1,0 +1,8 @@
+namespace app
+
+/// A post in every language of the application: one title and one description for each.
+@derive(aorta.Input)
+pub struct PostDraft {
+    pub title: Vec<TextIn>,
+    pub description: Vec<TextIn>,
+}

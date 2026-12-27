@@ -1,0 +1,10 @@
+namespace app
+
+/// A post's texts in one language.
+@derive(aorta.Output, Eq, Show)
+@aorta.Output(rename_all: "camelCase")
+pub struct PostTranslation {
+    pub title: str,
+    pub description: str,
+    pub language_code: str,
+}

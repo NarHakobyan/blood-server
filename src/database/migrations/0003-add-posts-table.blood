@@ -1,0 +1,28 @@
+namespace app
+
+priv fn add_posts_table() -> Step {
+    Step {
+        version: 3
+        name: "add_posts"
+        up: """
+            CREATE TYPE post_translations_language_code_enum AS ENUM ('en_US', 'ru_RU');
+            CREATE TABLE posts (
+                id uuid PRIMARY KEY,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE
+            );
+            CREATE TABLE post_translations (
+                id uuid PRIMARY KEY,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                title text NOT NULL,
+                description text NOT NULL,
+                post_id uuid NOT NULL REFERENCES posts (id) ON DELETE CASCADE ON UPDATE CASCADE,
+                language_code post_translations_language_code_enum NOT NULL,
+                UNIQUE (post_id, language_code)
+            );
+            """
+        down: "DROP TABLE post_translations; DROP TABLE posts; DROP TYPE post_translations_language_code_enum;"
+    }
+}

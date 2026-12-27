@@ -1,0 +1,50 @@
+namespace app
+
+@derive(aorta.Output, Eq, Show)
+pub struct Part { pub status: str }
+
+/// Whether the server and everything it depends on works.
+@derive(aorta.Output, Eq, Show)
+pub struct HealthReport {
+    /// `ok`, or `error` when any part is down.
+    pub status: str,
+    /// The parts that work.
+    pub info: Map<str, Part>,
+    /// The parts that don't.
+    pub error: Map<str, Part>,
+    pub details: Map<str, Part>,
+}
+
+@derive(http.Api, aorta.Guarded)
+pub service Health {
+    /// Says whether the server and what it depends on work.
+    @http.get(path: "/")
+    @aorta.public
+    fn check() -> http.Response
+}
+
+/// Checks the database, and the search service if `nats` says where to ask for it.
+pub layer Health.Live(nats: Option<aorta.nats.Server>): Health needs { sql.Db, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random } {
+    fn check() -> http.Response {
+        let database = (try sql"SELECT 1::bigint".scalar<i64>()).is_ok()
+        let parts: Vec<(str, bool)> = [("database", database)]
+        if nats is .Some(server) {
+            parts.push((SEARCH_SERVICE, is_service_up(server, SEARCH_SERVICE)))
+        }
+        let report = report_on(parts)
+        http.Response.json(if report.error.len() == 0 { 200 } else { 503 }, report)
+    }
+}
+
+priv fn report_on(parts: Vec<(str, bool)>) -> HealthReport {
+    let report = HealthReport { status: "ok", info: Map.new(), error: Map.new(), details: Map.new() }
+    for (name, works) in parts {
+        let part = Part { status: if works { "up" } else { "down" } }
+        if works { report.info.insert(name.clone(), part.clone()) } else {
+            report.error.insert(name.clone(), part.clone())
+            report.status = "error"
+        }
+        report.details.insert(name.clone(), part)
+    }
+    report
+}

@@ -1,0 +1,5 @@
+namespace app
+
+/// What someone has confirmed about themselves.
+@derive(Copy)
+pub struct NewSettings { pub is_email_verified: bool = false, pub is_phone_verified: bool = false }

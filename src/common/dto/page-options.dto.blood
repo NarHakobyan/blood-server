@@ -1,0 +1,33 @@
+namespace app
+
+/// The upper bound keeps `OFFSET` from overflowing, which would stop the server.
+pub type PageNumber = u64 where self >= 1 && self <= 1_000_000
+
+pub type PageSize = u64 where self >= 1 && self <= 50
+
+/// Which part of a list a client wants: `?page=2&take=20&order=DESC&q=ada`.
+@derive(aorta.Input, Eq, Show)
+pub struct PageOptions {
+    pub order: Order = Order.Asc,
+    @aorta.Input(must: "be from 1 to 1000000")
+    pub page: PageNumber = PageNumber(1),
+    @aorta.Input(must: "be from 1 to 50")
+    pub take: PageSize = PageSize(10),
+    pub q: Option<str>,
+}
+
+/// `LIMIT` and `OFFSET` for these options.
+pub fn PageOptions.window(o: PageOptions) -> sql.Query {
+    let take: i64 = o.take.to_i64()
+    let skip: i64 = (o.page.to_i64() - 1) * take
+    sql"LIMIT $take OFFSET $skip"
+}
+
+pub fn PageOptions.direction(o: PageOptions) -> sql.Query {
+    match o.order { .Asc => sql.unsafe_raw("ASC"), .Desc => sql.unsafe_raw("DESC") }
+}
+
+/// A pattern that finds `q` anywhere in a text, with `%` and `_` taken literally.
+pub fn PageOptions.pattern(o: PageOptions) -> Option<str> {
+    o.q.clone().map({ move q => "%${q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")}%" })
+}

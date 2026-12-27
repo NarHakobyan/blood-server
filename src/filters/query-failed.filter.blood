@@ -1,0 +1,13 @@
+namespace app
+
+/// Refuses the request because the database failed. The client only learns that something went
+/// wrong; the log says what.
+pub fn database_failed(e: sql.Error) -> aorta.Refused needs { aorta.Refusals, std.Log } {
+    log_database_error(e)
+    aorta.refuse(500, "error.internal")
+}
+
+pub fn log_database_error(e: sql.Error) needs { std.Log } {
+    let said = "$e"
+    std.Log.error("database", [.Str("error", said)])
+}

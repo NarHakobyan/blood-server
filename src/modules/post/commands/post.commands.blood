@@ -1,0 +1,36 @@
+namespace app
+
+/// Title and description in one language.
+@derive(Eq, Show)
+pub struct PostText { pub language: str, pub title: str, pub description: str }
+
+/// Changes to posts. Provide it inside a transaction to make several changes one.
+pub service PostCommands {
+    fn create(user_id: str, texts: Vec<PostText>) -> str fails { sql.Error, std.os.Errno }
+    fn replace_texts(id: str, texts: Vec<PostText>) fails { sql.Error, std.os.Errno }
+    fn remove(id: str) fails { sql.Error }
+}
+
+pub layer PostCommands.Live: PostCommands needs { sql.Db, std.sys.Random, std.sys.Clock } {
+    fn create(user_id: str, texts: Vec<PostText>) -> str fails { sql.Error, std.os.Errno } {
+        let id = aorta.Id.new()?.text()
+        let _ = sql"INSERT INTO posts (id, user_id) VALUES ($id::uuid, $user_id::uuid)".exec()?
+        insert_texts(id, texts)?
+        id
+    }
+
+    fn replace_texts(id: str, texts: Vec<PostText>) fails { sql.Error, std.os.Errno } {
+        let _ = sql"DELETE FROM post_translations WHERE post_id = $id::uuid".exec()?
+        insert_texts(id, texts)?
+        let _ = sql"UPDATE posts SET updated_at = now() WHERE id = $id::uuid".exec()?
+    }
+
+    fn remove(id: str) fails { sql.Error } { let _ = sql"DELETE FROM posts WHERE id = $id::uuid".exec()? }
+}
+
+priv fn insert_texts(post_id: str, texts: Vec<PostText>) needs { sql.Db, std.sys.Random, std.sys.Clock } fails { sql.Error, std.os.Errno } {
+    for t in texts {
+        let id = aorta.Id.new()?.text()
+        let _ = sql"INSERT INTO post_translations (id, post_id, language_code, title, description) VALUES ($id::uuid, $post_id::uuid, ${t.language}::post_translations_language_code_enum, ${t.title}, ${t.description})".exec()?
+    }
+}

@@ -3,70 +3,9 @@ namespace app
 /// One step of the schema, and how to undo it.
 pub struct Step { pub version: i64, pub name: str, pub up: str, pub down: str }
 
-/// The schema, oldest step first. Never change a step that has run anywhere: add a new one.
-pub fn schema() -> Vec<Step> {
-    [
-        Step {
-            version: 1
-            name: "create_users"
-            up: """
-                CREATE TYPE users_role_enum AS ENUM ('USER', 'ADMIN');
-                CREATE TABLE users (
-                    id uuid PRIMARY KEY,
-                    created_at timestamptz NOT NULL DEFAULT now(),
-                    updated_at timestamptz NOT NULL DEFAULT now(),
-                    first_name text,
-                    last_name text,
-                    role users_role_enum NOT NULL DEFAULT 'USER',
-                    email text UNIQUE,
-                    password text,
-                    phone text,
-                    avatar text
-                );
-                """
-            down: "DROP TABLE users; DROP TYPE users_role_enum;"
-        }
-        Step {
-            version: 2
-            name: "add_user_settings"
-            up: """
-                CREATE TABLE user_settings (
-                    id uuid PRIMARY KEY,
-                    created_at timestamptz NOT NULL DEFAULT now(),
-                    updated_at timestamptz NOT NULL DEFAULT now(),
-                    is_email_verified boolean NOT NULL DEFAULT false,
-                    is_phone_verified boolean NOT NULL DEFAULT false,
-                    user_id uuid NOT NULL UNIQUE REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE
-                );
-                """
-            down: "DROP TABLE user_settings;"
-        }
-        Step {
-            version: 3
-            name: "add_posts"
-            up: """
-                CREATE TYPE post_translations_language_code_enum AS ENUM ('en_US', 'ru_RU');
-                CREATE TABLE posts (
-                    id uuid PRIMARY KEY,
-                    created_at timestamptz NOT NULL DEFAULT now(),
-                    updated_at timestamptz NOT NULL DEFAULT now(),
-                    user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE
-                );
-                CREATE TABLE post_translations (
-                    id uuid PRIMARY KEY,
-                    created_at timestamptz NOT NULL DEFAULT now(),
-                    updated_at timestamptz NOT NULL DEFAULT now(),
-                    title text NOT NULL,
-                    description text NOT NULL,
-                    post_id uuid NOT NULL REFERENCES posts (id) ON DELETE CASCADE ON UPDATE CASCADE,
-                    language_code post_translations_language_code_enum NOT NULL,
-                    UNIQUE (post_id, language_code)
-                );
-                """
-            down: "DROP TABLE post_translations; DROP TABLE posts; DROP TYPE post_translations_language_code_enum;"
-        }
-    ]
-}
+/// The schema, oldest step first: one file each in `migrations/`. Never change a step that has run
+/// anywhere: add a new one.
+pub fn schema() -> Vec<Step> { [create_users_table(), add_user_settings(), add_posts_table()] }
 
 /// Brings the database up to date, and answers how many steps that took.
 pub fn migrate() -> u64 needs { sql.Db } fails { sql.Error } {

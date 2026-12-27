@@ -1,0 +1,30 @@
+namespace app
+
+pub struct NewUser {
+    pub first_name: str,
+    pub last_name: str,
+    pub email: str,
+    /// Already hashed.
+    pub password: str,
+    pub phone: Option<str>,
+    pub avatar: Option<str>,
+}
+
+/// Changes to users. Provide it inside a transaction to make several changes one.
+pub service UserCommands {
+    fn create(user: NewUser) -> str fails { sql.Error, std.os.Errno }
+    fn create_settings(user_id: str, settings: NewSettings) fails { sql.Error, std.os.Errno }
+}
+
+pub layer UserCommands.Live: UserCommands needs { sql.Db, std.sys.Random, std.sys.Clock } {
+    fn create(user: NewUser) -> str fails { sql.Error, std.os.Errno } {
+        let id = aorta.Id.new()?.text()
+        let _ = sql"INSERT INTO users (id, first_name, last_name, email, password, phone, avatar) VALUES ($id::uuid, ${user.first_name}, ${user.last_name}, ${user.email}, ${user.password}, ${user.phone}, ${user.avatar})".exec()?
+        id
+    }
+
+    fn create_settings(user_id: str, settings: NewSettings) fails { sql.Error, std.os.Errno } {
+        let id = aorta.Id.new()?.text()
+        let _ = sql"INSERT INTO user_settings (id, user_id, is_email_verified, is_phone_verified) VALUES ($id::uuid, $user_id::uuid, ${settings.is_email_verified}, ${settings.is_phone_verified})".exec()?
+    }
+}

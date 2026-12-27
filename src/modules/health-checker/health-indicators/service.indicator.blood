@@ -1,0 +1,14 @@
+namespace app
+
+/// The subject the search service answers health checks on.
+priv const SEARCH_SERVICE: str = "search-service-health"
+
+/// How long a part may take to answer.
+priv const PATIENCE_MS: u64 = 1500
+
+/// Whether `service` answers through `server`, and doesn't say that it's down.
+pub fn is_service_up(server: aorta.nats.Server, service: str) -> bool needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random } {
+    let question = std.json.Value.parse(r#"{"check":true}"#) ?? .Null
+    let answer = try server.send(service, question, PATIENCE_MS)
+    match answer { .Ok(said) => !(said.get_view("status") is .Some(.Str { value: "down" })), .Err(_) => false }
+}

@@ -1,0 +1,9 @@
+namespace app
+
+@derive(aorta.Output, Eq, Show)
+@aorta.Output(rename_all: "camelCase")
+pub struct AccessToken {
+    /// How many seconds the token is valid for.
+    pub expires_in: u64,
+    pub token: str,
+}

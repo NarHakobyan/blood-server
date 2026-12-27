@@ -1,0 +1,4 @@
+namespace app
+
+@derive(sql.Row, Eq, Show)
+priv struct TextRow { post_id: str, title: str, description: str, language_code: str }

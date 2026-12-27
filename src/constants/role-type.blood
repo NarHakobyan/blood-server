@@ -1,0 +1,5 @@
+namespace app
+
+/// Users with this role may do everything a `USER` may, and more.
+pub const ADMIN: str = "ADMIN"
+pub const USER: str = "USER"

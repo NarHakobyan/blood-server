@@ -1,0 +1,12 @@
+namespace app
+
+/// `png` or `jpeg` if that's what both the client and the bytes say, or `.None`.
+priv fn image_kind(image: aorta.Upload) -> Option<str> {
+    let png: Vec<u8> = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+    let jpeg: Vec<u8> = [0xff, 0xd8, 0xff]
+    if image.content_type == "image/png" && begins_with(image.bytes, png) { return .Some("png") }
+    if image.content_type == "image/jpeg" && begins_with(image.bytes, jpeg) { return .Some("jpeg") }
+    .None
+}
+
+priv fn begins_with(bytes: Vec<u8>, start: Vec<u8>) -> bool { bytes.len() >= start.len() && bytes[0..start.len()] == start.view_of() }

@@ -1,0 +1,24 @@
+namespace app
+
+priv fn create_users_table() -> Step {
+    Step {
+        version: 1
+        name: "create_users"
+        up: """
+            CREATE TYPE users_role_enum AS ENUM ('USER', 'ADMIN');
+            CREATE TABLE users (
+                id uuid PRIMARY KEY,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                first_name text,
+                last_name text,
+                role users_role_enum NOT NULL DEFAULT 'USER',
+                email text UNIQUE,
+                password text,
+                phone text,
+                avatar text
+            );
+            """
+        down: "DROP TABLE users; DROP TYPE users_role_enum;"
+    }
+}

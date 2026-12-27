@@ -1,0 +1,63 @@
+namespace app
+
+@derive(http.Api, aorta.Guarded)
+pub service Posts {
+    /// Creates a post.
+    @http.post(path: "/", status: 201)
+    @http.body(draft)
+    @aorta.roles(any: "USER")
+    fn create(draft: PostDraft) -> PostView fails { aorta.Refused }
+
+    /// Lists posts, oldest first unless asked otherwise.
+    @http.get(path: "/")
+    @http.query_struct(options)
+    @aorta.roles(any: "USER")
+    fn list(options: PageOptions) -> PostPage fails { aorta.Refused }
+
+    /// Shows one post.
+    @http.get(path: "/{id}")
+    @aorta.signed_in
+    fn one(id: aorta.Id) -> PostView fails { aorta.Refused }
+
+    /// Replaces a post's texts. Only its author or an admin may.
+    @http.put(path: "/{id}", status: 202)
+    @http.body(draft)
+    @aorta.signed_in
+    fn update(id: aorta.Id, draft: PostDraft) fails { aorta.Refused }
+
+    /// Deletes a post. Only its author or an admin may.
+    @http.delete(path: "/{id}", status: 202)
+    @aorta.signed_in
+    fn remove(id: aorta.Id) fails { aorta.Refused }
+}
+
+pub layer Posts.Live: Posts needs { sql.Db, aorta.CurrentUser, aorta.Refusals, Translations, std.Log, std.sys.Random, std.sys.Clock } {
+    fn create(draft: PostDraft) -> PostView fails { aorta.Refused } {
+        let texts = paired(draft)?
+        let .Some(author) = aorta.CurrentUser.user() else { fail aorta.refuse(401, "error.unauthorized") }
+        let id = sql.tx_write({ mut tx =>
+            provide { sql.InTx(tx.id()), PostCommands.Live } { PostCommands.create(author.id, texts)? }
+        }) catch { std.os.Errno { .. } => fail aorta.refuse(500, "error.internal"), e => fail database_failed(e) }
+        view_one(id)?
+    }
+
+    fn list(options: PageOptions) -> PostPage fails { aorta.Refused } {
+        let (rows, texts, count) = provide { PostQueries.Live } { PostQueries.page(options)? } catch { e => fail database_failed(e) }
+        PostPage { data: [view_of(row, texts) for row in rows], meta: PageMeta.of(options, count) }
+    }
+
+    fn one(id: aorta.Id) -> PostView fails { aorta.Refused } { view_one(id.text())? }
+
+    fn update(id: aorta.Id, draft: PostDraft) fails { aorta.Refused } {
+        let texts = paired(draft)?
+        own_post(id.text())?
+        sql.tx_write({ mut tx =>
+            provide { sql.InTx(tx.id()), PostCommands.Live } { PostCommands.replace_texts(id.text(), texts)? }
+        }) catch { std.os.Errno { .. } => fail aorta.refuse(500, "error.internal"), e => fail database_failed(e) }
+    }
+
+    fn remove(id: aorta.Id) fails { aorta.Refused } {
+        own_post(id.text())?
+        provide { PostCommands.Live } { PostCommands.remove(id.text())? } catch { e => fail database_failed(e) }
+    }
+}
