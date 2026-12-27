@@ -1,7 +1,7 @@
 namespace app
 
 @derive(std.Json, Eq, Show)
-pub struct Note { pub id: u64, pub text: str }
+pub struct Note { pub id: u64, pub author: str, pub text: str }
 
 /// What a client sends to add a note.
 @derive(std.Json)
@@ -23,9 +23,13 @@ pub service Notes {
     fn remove(id: u64) fails { std.NotFound }
 }
 
-pub layer Notes.Live: Notes needs { Notes.Store } {
+pub layer Notes.Live: Notes needs { Notes.Store, aorta.CurrentUser } {
     fn list() -> Vec<Note> { Notes.Store.list() }
-    fn add(draft: Note.Draft) -> Note { Notes.Store.add(draft.text) }
+    fn add(draft: Note.Draft) -> Note {
+        // Always `.Some` here: the route is `@aorta.signed_in`.
+        let author = match aorta.CurrentUser.get() { .Some(user) => user.id, .None => "" }
+        Notes.Store.add(author, draft.text)
+    }
     fn remove(id: u64) fails { std.NotFound } { Notes.Store.remove(id)? }
 }
 
@@ -35,7 +39,7 @@ pub bundle NotesModule = { Notes.Live }
 /// Where notes are kept.
 pub service Notes.Store {
     fn list() -> Vec<Note>
-    fn add(text: str) -> Note
+    fn add(author: str, text: str) -> Note
     fn remove(id: u64) fails { std.NotFound }
 }
 
@@ -47,9 +51,9 @@ pub layer Notes.Store.Memory: Notes.Store {
 
     fn list() -> Vec<Note> { std.sync.Shared.with_mutex(shelf, { s => s.notes.clone() }) }
 
-    fn add(text: str) -> Note {
+    fn add(author: str, text: str) -> Note {
         std.sync.Shared.with_mutex(shelf, { mut s =>
-            let note = Note { id: s.next_id, text: text.clone() }
+            let note = Note { id: s.next_id, author: author.clone(), text: text.clone() }
             s.next_id += 1
             s.notes.push(note.clone())
             note

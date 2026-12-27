@@ -21,7 +21,10 @@ pub layer Root.Live: Root needs { Health, Notes } {
 pub bundle AppModule = { HealthModule, NotesModule, Root.Live, Root.Http.App }
 
 pub layer App.Live: aorta.App needs { Notes.Store } {
-    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { let _ = Root.Http.Routes.register(mut b, 0)? }
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        // The same bundle as `handle`, so the guard checks the routes that run.
+        provide { aorta.CurrentUser.Of(.None), AppModule } { http.App.routes(mut b)? }
+    }
 
     fn guards() -> aorta.Guards fails { aorta.GuardError } { aorta.Guards.new(Root.Http.contract(), Root.access_rules())? }
 

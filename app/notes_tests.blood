@@ -8,6 +8,7 @@ test "a signed-in user adds a note and reads it back" {
         assert added.status == 201
         let note = added.json<Note>()?
         assert note.text == "milk"
+        assert note.author == "bob"
         assert aorta.call(http.TestReq.get("/notes").bearer("bob-token"))?.json<Vec<Note>>()? == [note]
     }
 }
@@ -34,8 +35,8 @@ test "only an admin removes a note" {
 
 test "a new note never reuses the id of a removed one" {
     provide { Notes.Store.Memory } {
-        let first = Notes.Store.add("one")
+        let first = Notes.Store.add("bob", "one")
         Notes.Store.remove(first.id)?
-        assert Notes.Store.add("two").id != first.id
+        assert Notes.Store.add("bob", "two").id != first.id
     }
 }
