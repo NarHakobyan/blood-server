@@ -1,0 +1,99 @@
+namespace app
+
+/// One step of the schema, and how to undo it.
+pub struct Step { pub version: i64, pub name: str, pub up: str, pub down: str }
+
+/// The schema, oldest step first. Never change a step that has run anywhere: add a new one.
+pub fn schema() -> Vec<Step> {
+    [
+        Step {
+            version: 1
+            name: "create_users"
+            up: """
+                CREATE TYPE users_role_enum AS ENUM ('USER', 'ADMIN');
+                CREATE TABLE users (
+                    id uuid PRIMARY KEY,
+                    created_at timestamptz NOT NULL DEFAULT now(),
+                    updated_at timestamptz NOT NULL DEFAULT now(),
+                    first_name text,
+                    last_name text,
+                    role users_role_enum NOT NULL DEFAULT 'USER',
+                    email text UNIQUE,
+                    password text,
+                    phone text,
+                    avatar text
+                );
+                """
+            down: "DROP TABLE users; DROP TYPE users_role_enum;"
+        }
+        Step {
+            version: 2
+            name: "add_user_settings"
+            up: """
+                CREATE TABLE user_settings (
+                    id uuid PRIMARY KEY,
+                    created_at timestamptz NOT NULL DEFAULT now(),
+                    updated_at timestamptz NOT NULL DEFAULT now(),
+                    is_email_verified boolean NOT NULL DEFAULT false,
+                    is_phone_verified boolean NOT NULL DEFAULT false,
+                    user_id uuid NOT NULL UNIQUE REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE
+                );
+                """
+            down: "DROP TABLE user_settings;"
+        }
+        Step {
+            version: 3
+            name: "add_posts"
+            up: """
+                CREATE TYPE post_translations_language_code_enum AS ENUM ('en_US', 'ru_RU');
+                CREATE TABLE posts (
+                    id uuid PRIMARY KEY,
+                    created_at timestamptz NOT NULL DEFAULT now(),
+                    updated_at timestamptz NOT NULL DEFAULT now(),
+                    user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE
+                );
+                CREATE TABLE post_translations (
+                    id uuid PRIMARY KEY,
+                    created_at timestamptz NOT NULL DEFAULT now(),
+                    updated_at timestamptz NOT NULL DEFAULT now(),
+                    title text NOT NULL,
+                    description text NOT NULL,
+                    post_id uuid NOT NULL REFERENCES posts (id) ON DELETE CASCADE ON UPDATE CASCADE,
+                    language_code post_translations_language_code_enum NOT NULL,
+                    UNIQUE (post_id, language_code)
+                );
+                """
+            down: "DROP TABLE post_translations; DROP TABLE posts; DROP TYPE post_translations_language_code_enum;"
+        }
+    ]
+}
+
+/// Brings the database up to date, and answers how many steps that took.
+pub fn migrate() -> u64 needs { sql.Db } fails { sql.Error } {
+    sql.migrate([sql.Migration { version: s.version, name: s.name.clone(), up: s.up.clone() } for s in schema()])?
+}
+
+@derive(Copy, sql.Row)
+priv struct Applied { version: i64 }
+
+/// The versions that have run, oldest first.
+pub fn applied() -> Vec<i64> needs { sql.Db } fails { sql.Error } {
+    let there = sql"SELECT to_regclass('schema_migrations') IS NOT NULL".scalar<bool>()?
+    if !there { return [] }
+    [a.version for a in sql"SELECT version FROM schema_migrations ORDER BY version".query_as<Applied>()?]
+}
+
+/// Undoes the newest step that has run, and answers its name, or `.None` when there is none.
+pub fn revert() -> Option<str> needs { sql.Db } fails { sql.Error } {
+    let versions = applied()?
+    if versions.is_empty() { return .None }
+    let last = versions[versions.len() - 1]
+    let .Some(step) = schema().find({ s => s.version == last }) else { fail sql.Error.MigrationMismatch { version: last } }
+    sql.tx_write({ mut tx =>
+        for statement in step.down.split(";") {
+            if statement.trim() != "" { let _ = tx.exec(sql.unsafe_raw(statement))? }
+        }
+        let _ = tx.exec(sql"DELETE FROM schema_migrations WHERE version = $last")?
+    })?
+    .Some(step.name.clone())
+}

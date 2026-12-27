@@ -1,0 +1,18 @@
+namespace app
+
+test "migrations can be undone one by one and run again" {
+    provide { std.sys.Host, std.Log.Null } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+        provide { sql.pg.Pooled(db.pool) } {
+            assert applied()? == [1, 2, 3]
+            assert migrate()? == 0
+            assert revert()? == .Some("add_posts")
+            assert applied()? == [1, 2]
+            assert revert()? == .Some("add_user_settings")
+            assert revert()? == .Some("create_users")
+            assert revert()? is .None
+            assert migrate()? == 3
+        }
+    }
+}

@@ -1,0 +1,9 @@
+namespace app.tools.new_key
+
+/// Prints a new private key for signing access tokens, ready for `.env`.
+pub fn main() fails { std.os.Errno, std.sys.IoError } {
+    provide { std.sys.Host } {
+        let seed = std.sys.Random.bytes(32)?
+        std.sys.Stdio.write_out("JWT_PRIVATE_KEY=${std.enc.base64_str(seed, .Standard)}\n")?
+    }
+}

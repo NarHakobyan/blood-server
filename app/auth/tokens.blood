@@ -1,0 +1,63 @@
+namespace app
+
+/// The key pair that signs access tokens (Ed25519).
+pub struct TokenKeys { priv signing: jwt.SigningKey, priv verifying: jwt.VerifyingKey, priv lifetime: u64 }
+
+@derive(Copy, Eq, Show)
+pub struct BadTokenKey {}
+
+/// Reads the private key from the settings: 32 random bytes in Base64, as `app.tools.new_key` prints.
+pub fn TokenKeys.from(settings: Settings) -> TokenKeys fails { BadTokenKey } {
+    let seed = std.enc.base64_decode_vec(std.bytes.of_str(settings.jwt_private_key.expose()), .Standard) catch { std.Malformed { .. } => fail BadTokenKey {} }
+    let signing = jwt.SigningKey.ed25519_seed(seed) catch { _ => fail BadTokenKey {} }
+    let verifying = signing.verifying_key() catch { _ => fail BadTokenKey {} }
+    TokenKeys { signing, verifying, lifetime: settings.jwt_expiration_time.count }
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct AccessClaims {
+    user_id: str,
+    @std.Json(rename: "type")
+    kind: str,
+    role: str,
+    iat: i64,
+    exp: i64,
+}
+
+priv const ACCESS_TOKEN: str = "ACCESS_TOKEN"
+
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct AccessToken {
+    /// How many seconds the token is valid for.
+    pub expires_in: u64,
+    pub token: str,
+}
+
+pub fn TokenKeys.issue(k: TokenKeys, account: Account, now: i64) -> AccessToken fails { jwt.Error } {
+    let claims = AccessClaims { user_id: account.id.clone(), kind: ACCESS_TOKEN, role: account.role.clone(), iat: now, exp: now + k.lifetime.to_i64() }
+    AccessToken { expires_in: k.lifetime, token: jwt.sign_typed(jwt.Header.new(.EdDSA), claims, k.signing)? }
+}
+
+/// Knows users by the access tokens this application issued.
+pub layer Authenticator(pool: sql.pg.Pool, keys: TokenKeys): aorta.Authenticator needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.Log } {
+    fn authenticate(req: http.Request) -> Option<aorta.User> fails { aorta.Unavailable } {
+        let .Some(token) = req.bearer() else { return .None }
+        let .Some(read) = (try jwt.verify_typed<AccessClaims>(token, keys.verifying, jwt.Validation.new(.EdDSA, unix_now()))).ok() else { return .None }
+        let claims = read.payload
+        if claims.kind != ACCESS_TOKEN || aorta.Id.parse(claims.user_id) is .None { return .None }
+        // The role is checked too, so that a token stops working when someone's role changes.
+        let found = provide { sql.pg.Pooled(pool) } {
+            find_account(sql"id = ${claims.user_id}::uuid AND role::text = ${claims.role}") catch { e => {
+                log_database_error(e)
+                fail aorta.Unavailable {}
+            } }
+        }
+        let .Some(account) = found else { return .None }
+        .Some(aorta.User { id: account.id.clone(), roles: if account.role == ADMIN { [ADMIN, USER] } else { [account.role.clone()] } })
+    }
+}
+
+/// Seconds since 1970.
+pub fn unix_now() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000_000 }

@@ -1,0 +1,59 @@
+namespace app
+
+@derive(Copy, aorta.Input, Eq, Show)
+pub enum Order {
+    @aorta.Input(name: "ASC")
+    Asc,
+    @aorta.Input(name: "DESC")
+    Desc,
+}
+
+pub type PageNumber = u64 where self >= 1
+
+pub type PageSize = u64 where self >= 1 && self <= 50
+
+/// Which part of a list a client wants: `?page=2&take=20&order=DESC&q=ada`.
+@derive(aorta.Input, Eq, Show)
+pub struct PageOptions {
+    pub order: Order = Order.Asc,
+    @aorta.Input(must: "be at least 1")
+    pub page: PageNumber = PageNumber(1),
+    @aorta.Input(must: "be from 1 to 50")
+    pub take: PageSize = PageSize(10),
+    pub q: Option<str>,
+}
+
+/// `LIMIT` and `OFFSET` for these options.
+pub fn PageOptions.window(o: PageOptions) -> sql.Query {
+    let take: i64 = o.take.to_i64()
+    let skip: i64 = (o.page.to_i64() - 1) * take
+    sql"LIMIT $take OFFSET $skip"
+}
+
+pub fn PageOptions.direction(o: PageOptions) -> sql.Query {
+    match o.order { .Asc => sql.unsafe_raw("ASC"), .Desc => sql.unsafe_raw("DESC") }
+}
+
+/// A pattern that finds `q` anywhere in a text, with `%` and `_` taken literally.
+pub fn PageOptions.pattern(o: PageOptions) -> Option<str> {
+    o.q.clone().map({ move q => "%${q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")}%" })
+}
+
+@derive(Copy, std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct PageMeta {
+    pub page: u64,
+    pub take: u64,
+    pub item_count: u64,
+    pub page_count: u64,
+    pub has_previous_page: bool,
+    pub has_next_page: bool,
+}
+
+pub fn PageMeta.of(options: PageOptions, item_count: i64) -> PageMeta {
+    let page: u64 = options.page
+    let take: u64 = options.take
+    let count = item_count.to_u64()
+    let page_count = (count + take - 1) / take
+    PageMeta { page, take, item_count: count, page_count, has_previous_page: page > 1, has_next_page: page < page_count }
+}

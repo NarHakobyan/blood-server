@@ -1,0 +1,55 @@
+namespace app
+
+/// Everything that differs between deployments. Each setting is `db_host` in `app.toml` and
+/// `DB_HOST` in `.env` or the environment. `.env.example` lists them all.
+@derive(config.Config)
+pub struct Settings {
+    pub port: u16 = 3000,
+    /// Listen on every address instead of only this machine's.
+    pub public: bool = false,
+    pub workers: u64 = 8,
+    pub behind_proxy: bool = false,
+    pub cors_origins: str = "http://localhost:3000",
+    pub throttler_ttl: aorta.config.Seconds = aorta.config.Seconds { count: 60 },
+    pub throttler_limit: u64 = 100,
+    pub fallback_language: str = "en_US",
+
+    pub jwt_private_key: std.Redacted<str>,
+    pub jwt_expiration_time: aorta.config.Seconds = aorta.config.Seconds { count: 86400 },
+
+    pub db_host: str = "127.0.0.1",
+    pub db_port: u16 = 5432,
+    pub db_username: str = "postgres",
+    pub db_password: std.Redacted<str>,
+    pub db_database: str = "awesome_nest_db",
+    pub enable_orm_logs: bool = false,
+}
+
+pub fn Settings.database(s: Settings) -> sql.pg.PoolConfig {
+    let config = sql.pg.PoolConfig.from_pg(pg.Config {
+        host: s.db_host.clone(),
+        port: s.db_port,
+        user: s.db_username.clone(),
+        password: s.db_password.expose().to_owned(),
+        database: s.db_database.clone(),
+    })
+    // One connection per worker is all that can be busy at once.
+    config.max_size = s.workers
+    config
+}
+
+pub fn Settings.server(s: Settings) -> aorta.Options {
+    aorta.Options {
+        port: s.port,
+        addr: if s.public { http.ANY_ADDR } else { http.LOOPBACK },
+        workers: s.workers,
+        behind_proxy: s.behind_proxy,
+        languages: LANGUAGES.to_vec(),
+        cors: .Some(http.CorsConfig {
+            allow_origins: [origin.trim() for origin in s.cors_origins.split(",")],
+            allow_methods: "GET, POST, PUT, PATCH, DELETE",
+            allow_headers: "Authorization, Content-Type, X-Language-Code, X-Lang",
+            allow_credentials: true,
+        }),
+    }
+}

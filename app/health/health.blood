@@ -1,0 +1,46 @@
+namespace app
+
+@derive(std.Json, Eq, Show)
+pub struct Part { pub status: str }
+
+/// Whether the server and everything it depends on works.
+@derive(std.Json, Eq, Show)
+pub struct HealthReport {
+    /// `ok`, or `error` when any part is down.
+    pub status: str,
+    /// The parts that work.
+    pub info: Map<str, Part>,
+    /// The parts that don't.
+    pub error: Map<str, Part>,
+    pub details: Map<str, Part>,
+}
+
+@derive(http.Api, aorta.Guarded)
+pub service Health {
+    @http.get(path: "/")
+    @aorta.public
+    fn check() -> http.Response
+}
+
+pub layer Health.Live: Health needs { sql.Db } {
+    fn check() -> http.Response {
+        let database = (try sql"SELECT 1::bigint".scalar<i64>()).is_ok()
+        let report = report_on([("database", database)])
+        http.Response.json(if report.error.len() == 0 { 200 } else { 503 }, report)
+    }
+}
+
+pub bundle HealthModule = { Health.Live }
+
+priv fn report_on(parts: Vec<(str, bool)>) -> HealthReport {
+    let report = HealthReport { status: "ok", info: Map.new(), error: Map.new(), details: Map.new() }
+    for (name, works) in parts {
+        let part = Part { status: if works { "up" } else { "down" } }
+        if works { report.info.insert(name.clone(), part.clone()) } else {
+            report.error.insert(name.clone(), part.clone())
+            report.status = "error"
+        }
+        report.details.insert(name.clone(), part)
+    }
+    report
+}

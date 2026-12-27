@@ -1,0 +1,97 @@
+namespace app
+
+test "a user is found by id, and only by people who signed in" {
+    provide { std.sys.Host, std.Log.Null } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+        let keys = TokenKeys.from(test_settings())?
+        let texts = test_texts()?
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts) } {
+            let id = register("ada@example.com")?
+            let token = token_for("ada@example.com")?
+            assert aorta.call(http.TestReq.get("/users/$id"))?.status == 401
+            let found = aorta.call(http.TestReq.get("/users/$id").bearer(token))?
+            assert found.status == 200
+            assert found.json<UserView>()?.email == .Some("ada@example.com")
+            let missing = aorta.call(http.TestReq.get("/users/0198f0a2-7c1b-7d3e-8f00-000000000001").bearer(token))?
+            assert missing.status == 404
+            assert missing.body_text()?.contains("error.userNotFound")
+            assert aorta.call(http.TestReq.get("/users/7").bearer(token))?.status == 404
+        }
+    }
+}
+
+test "users are listed in pages, in either order" {
+    provide { std.sys.Host, std.Log.Null } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+        let keys = TokenKeys.from(test_settings())?
+        let texts = test_texts()?
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts) } {
+            for name in ["a", "b", "c"] { let _ = register("$name@example.com")? }
+            let token = token_for("a@example.com")?
+            let first = aorta.call(http.TestReq.get("/users?take=2").bearer(token))?.json<UserPage>()?
+            assert [u.email.clone() ?? "" for u in first.data] == ["a@example.com", "b@example.com"]
+            assert first.meta == PageMeta { page: 1, take: 2, item_count: 3, page_count: 2, has_previous_page: false, has_next_page: true }
+            let last = aorta.call(http.TestReq.get("/users?take=2&page=2").bearer(token))?.json<UserPage>()?
+            assert [u.email.clone() ?? "" for u in last.data] == ["c@example.com"]
+            assert last.meta.has_previous_page && !last.meta.has_next_page
+            let newest = aorta.call(http.TestReq.get("/users?take=1&order=DESC").bearer(token))?.json<UserPage>()?
+            assert [u.email.clone() ?? "" for u in newest.data] == ["c@example.com"]
+            assert aorta.call(http.TestReq.get("/users?take=51&page=0").bearer(token))?.status == 422
+        }
+    }
+}
+
+test "searching takes the words literally" {
+    provide { std.sys.Host, std.Log.Null } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+        let keys = TokenKeys.from(test_settings())?
+        let texts = test_texts()?
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts) } {
+            for name in ["ada", "bob", "100%real", "under_score"] { let _ = register("$name@example.com")? }
+            let token = token_for("ada@example.com")?
+            let cases: Vec<(str, Vec<str>)> = [("ADA@", ["ada@example.com"]), ("%25", ["100%real@example.com"]), ("_", ["under_score@example.com"]), ("nobody", [])]
+            for (q, wanted) in cases {
+                let page = aorta.call(http.TestReq.get("/users?q=$q").bearer(token))?.json<UserPage>()?
+                assert [u.email.clone() ?? "" for u in page.data] == wanted
+                assert page.meta.item_count == wanted.len()
+            }
+        }
+    }
+}
+
+test "a greeting is in the language the request asks for" {
+    provide { std.sys.Host, std.Log.Null } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+        let keys = TokenKeys.from(test_settings())?
+        let texts = test_texts()?
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts) } {
+            let _ = register("ada@example.com")?
+            let token = token_for("ada@example.com")?
+            let options = aorta.Options { languages: LANGUAGES.to_vec() }
+            provide { aorta.RateLimiter.Off } {
+                assert aorta.call_with(options, http.TestReq.get("/users/admin").bearer(token))?.json<Greeting>()?.text == "Administrator Ada"
+                assert aorta.call_with(options, http.TestReq.get("/users/admin").bearer(token).header("X-Language-Code", "ru_RU"))?.json<Greeting>()?.text == "админ Ada"
+            }
+        }
+    }
+}
+
+test "admins may do what users may" {
+    provide { std.sys.Host, std.Log.Null } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+        let keys = TokenKeys.from(test_settings())?
+        let texts = test_texts()?
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts) } {
+            let id = register("ada@example.com")?
+            provide { sql.pg.Pooled(db.pool) } { let _ = sql"UPDATE users SET role = 'ADMIN' WHERE id = $id::uuid".exec()? }
+            let token = token_for("ada@example.com")?
+            assert aorta.call(http.TestReq.get("/users").bearer(token))?.status == 200
+            assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(token))?.json<UserView>()?.role == "ADMIN"
+        }
+    }
+}

@@ -1,0 +1,19 @@
+namespace app
+
+/// Times in rows, as the API shows them: `2026-01-31T09:30:00.000Z`.
+pub fn iso(column: str) -> sql.Query {
+    let named = sql.ident(column)
+    sql"to_char($named AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')"
+}
+
+/// Refuses the request because the database failed. The client only learns that something went
+/// wrong; the log says what.
+pub fn database_failed(e: sql.Error) -> aorta.Refused needs { aorta.Refusals, std.Log } {
+    log_database_error(e)
+    aorta.refuse(500, "error.internal")
+}
+
+pub fn log_database_error(e: sql.Error) needs { std.Log } {
+    let said = "$e"
+    std.Log.error("database", [.Str("error", said)])
+}

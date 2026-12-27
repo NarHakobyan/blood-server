@@ -1,0 +1,123 @@
+namespace app
+
+const DRAFT: str = r#"{"title":[{"languageCode":"en_US","text":"Hello"},{"languageCode":"ru_RU","text":"Привет"}],"description":[{"languageCode":"ru_RU","text":"Мир"},{"languageCode":"en_US","text":"World"}]}"#
+
+fn options() -> aorta.Options { aorta.Options { languages: LANGUAGES.to_vec() } }
+
+test "a post is shown in every language, or in the one asked for" {
+    provide { std.sys.Host, std.Log.Null } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+        let keys = TokenKeys.from(test_settings())?
+        let texts = test_texts()?
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts) } {
+            let _ = register("ada@example.com")?
+            let token = token_for("ada@example.com")?
+            provide { aorta.RateLimiter.Off } {
+                let made = aorta.call_with(options(), http.TestReq.post("/posts").bearer(token).body_json(DRAFT))?
+                assert made.status == 201
+                let post = made.json<PostView>()?
+                assert post.title is .None
+                assert [t.title.clone() for t in post.translations ?? []] == ["Hello", "Привет"]
+                let russian = aorta.call_with(options(), http.TestReq.get("/posts/${post.id}").bearer(token).header("X-Language-Code", "ru_RU"))?.json<PostView>()?
+                assert russian.title == .Some("Привет")
+                assert russian.description == .Some("Мир")
+                assert russian.info == "админ"
+                assert russian.translations is .None
+                let page = aorta.call_with(options(), http.TestReq.get("/posts?lang=en_US").bearer(token))?.json<PostPage>()?
+                assert [p.title.clone() ?? "" for p in page.data] == ["Hello"]
+                assert page.meta.item_count == 1
+            }
+        }
+    }
+}
+
+test "a missing translation falls back instead of failing" {
+    provide { std.sys.Host, std.Log.Null } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+        let keys = TokenKeys.from(test_settings())?
+        let texts = test_texts()?
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts) } {
+            let _ = register("ada@example.com")?
+            let token = token_for("ada@example.com")?
+            provide { aorta.RateLimiter.Off } {
+                let made = aorta.call_with(options(), http.TestReq.post("/posts").bearer(token).body_json(r#"{"title":[{"languageCode":"en_US","text":"Hello"}],"description":[{"languageCode":"en_US","text":"World"}]}"#))?.json<PostView>()?
+                let shown = aorta.call_with(options(), http.TestReq.get("/posts/${made.id}?lang=ru_RU").bearer(token))?
+                assert shown.json<PostView>()?.title == .Some("Hello")
+            }
+        }
+    }
+}
+
+test "titles and descriptions must come in the same known languages" {
+    provide { std.sys.Host, std.Log.Null } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+        let keys = TokenKeys.from(test_settings())?
+        let texts = test_texts()?
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts) } {
+            let _ = register("ada@example.com")?
+            let token = token_for("ada@example.com")?
+            let cases = [
+                r#"{"title":[{"languageCode":"en_US","text":"a"}],"description":[]}"#,
+                r#"{"title":[{"languageCode":"xx","text":"a"}],"description":[{"languageCode":"xx","text":"b"}]}"#,
+                r#"{"title":[],"description":[]}"#,
+                r#"{"title":[{"languageCode":"en_US","text":"a"}],"description":[{"languageCode":"en_US","text":"b"},{"languageCode":"ru_RU","text":"c"}]}"#,
+                r#"{"title":[{"languageCode":"en_US","text":"a"},{"languageCode":"en_US","text":"b"}],"description":[{"languageCode":"en_US","text":"b"}]}"#,
+            ]
+            for draft in cases { assert aorta.call(http.TestReq.post("/posts").bearer(token).body_json(draft))?.status == 422 }
+            assert aorta.call(http.TestReq.get("/posts").bearer(token))?.json<PostPage>()?.meta.item_count == 0
+        }
+    }
+}
+
+test "only the author or an admin changes or deletes a post" {
+    provide { std.sys.Host, std.Log.Null } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+        let keys = TokenKeys.from(test_settings())?
+        let texts = test_texts()?
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts) } {
+            let _ = register("ada@example.com")?
+            let eve = register("eve@example.com")?
+            let ada_token = token_for("ada@example.com")?
+            let eve_token = token_for("eve@example.com")?
+            let id = aorta.call(http.TestReq.post("/posts").bearer(ada_token).body_json(DRAFT))?.json<PostView>()?.id
+            let changed = r#"{"title":[{"languageCode":"en_US","text":"Bye"}],"description":[{"languageCode":"en_US","text":"Moon"}]}"#
+            assert aorta.call(http.TestReq.put("/posts/$id").body_json(changed))?.status == 401
+            assert aorta.call(http.TestReq.delete("/posts/$id"))?.status == 401
+            assert aorta.call(http.TestReq.put("/posts/$id").bearer(eve_token).body_json(changed))?.status == 403
+            assert aorta.call(http.TestReq.delete("/posts/$id").bearer(eve_token))?.status == 403
+            assert aorta.call(http.TestReq.put("/posts/$id").bearer(ada_token).body_json(changed))?.status == 202
+            let after = aorta.call(http.TestReq.get("/posts/$id").bearer(eve_token))?.json<PostView>()?
+            assert [t.title.clone() for t in after.translations ?? []] == ["Bye"]
+            provide { sql.pg.Pooled(db.pool) } { let _ = sql"UPDATE users SET role = 'ADMIN' WHERE id = $eve::uuid".exec()? }
+            let admin_token = token_for("eve@example.com")?
+            assert aorta.call(http.TestReq.delete("/posts/$id").bearer(admin_token))?.status == 202
+            let gone = aorta.call(http.TestReq.get("/posts/$id").bearer(ada_token))?
+            assert gone.status == 404
+            assert gone.body_text()?.contains("error.postNotFound")
+            assert aorta.call(http.TestReq.delete("/posts/$id").bearer(admin_token))?.status == 404
+        }
+    }
+}
+
+test "deleting a user deletes their posts" {
+    provide { std.sys.Host, std.Log.Null } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+        let keys = TokenKeys.from(test_settings())?
+        let texts = test_texts()?
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts) } {
+            let ada = register("ada@example.com")?
+            let token = token_for("ada@example.com")?
+            let _ = aorta.call(http.TestReq.post("/posts").bearer(token).body_json(DRAFT))?
+            provide { sql.pg.Pooled(db.pool) } {
+                assert provide { PostQueries.Live } { PostQueries.by_user(ada)?.len() } == 1
+                let _ = sql"DELETE FROM users WHERE id = $ada::uuid".exec()?
+                assert sql"SELECT count(*) FROM post_translations".scalar<i64>()? == 0
+            }
+        }
+    }
+}

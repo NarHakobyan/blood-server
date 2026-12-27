@@ -1,9 +1,0 @@
-namespace app
-
-test "health answers anyone" {
-    provide { DemoUsers, Notes.Store.Memory, App.Live } {
-        let res = aorta.call(http.TestReq.get("/health"))?
-        assert res.status == 200
-        assert res.json<Health.Status>()? == Health.Status { status: "ok" }
-    }
-}

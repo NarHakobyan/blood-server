@@ -1,0 +1,29 @@
+namespace app.tools.migrate
+
+/// `blood run app.tools.migrate -- run|show|revert`: brings the database up to date, lists what has
+/// run, or undoes the newest step.
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let settings = aorta.config.load<app.Settings>("app.toml") catch { e => { std.sys.Stdio.eprintln("Fix these settings:\n$e"); return 1 } }
+        let pool = sql.pg.Pool.open(settings.database()) catch { e => { std.sys.Stdio.eprintln("The database settings don't work: $e"); return 1 } }
+        defer pool.close()
+        let wanted = std.os.args().get_cloned(0) ?? ""
+        provide { sql.pg.Pooled(pool) } {
+            try {
+                match wanted {
+                    "run" => std.sys.Stdio.eprintln("Applied ${app.migrate()?} steps.")
+                    "revert" => match app.revert()? {
+                        .Some(name) => std.sys.Stdio.eprintln("Undid $name.")
+                        .None => std.sys.Stdio.eprintln("Nothing to undo.")
+                    }
+                    "show" => {
+                        let done = app.applied()?
+                        for step in app.schema() { std.sys.Stdio.eprintln("${if done.contains(step.version) { "[x]" } else { "[ ]" }} ${step.version} ${step.name}") }
+                    }
+                    _ => { std.sys.Stdio.eprintln("Say what to do: run, show or revert."); return 2 }
+                }
+                0
+            } catch { e => { std.sys.Stdio.eprintln("The database failed: $e"); 1 } }
+        }
+    }
+}
