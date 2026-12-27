@@ -1,47 +1,66 @@
 # blood-server
 
-An example HTTP application in [Blood](https://github.com/anomalyco/blood), and the workspace where its framework, [aorta](https://github.com/NarHakobyan/aorta), is developed. The framework is a git submodule in `aorta/`.
+A web application in [Blood](https://github.com/anomalyco/blood) to start your own from: sign-up, sign-in, roles, posts in several languages, uploads, a PostgreSQL database and generated API documentation. It's a port of [awesome-nest-boilerplate](https://github.com/NarHakobyan/awesome-nest-boilerplate), and [this list](docs/from-nest.md) shows where each of its features went.
 
-> **Experimental.** Blood is pre-alpha and changes without backward compatibility. Don't use this in production.
+It's also where its framework, [aorta](https://github.com/NarHakobyan/aorta), is developed. The framework is a git submodule in `aorta/`.
+
+> **Experimental.** Blood is pre-alpha and changes without backward compatibility. Its TLS and cryptography are unaudited, and a runtime trap in any handler stops the whole server. Don't use this in production.
 
 ## Run it
 
-You need Blood 0.0.25 and Clang 16 or newer.
+You need Blood 0.0.25, Clang 16 or newer, and Docker for the database.
 
 ```sh
 git clone --recurse-submodules https://github.com/NarHakobyan/blood-server.git
 cd blood-server
+cp .env.example .env
 blood pkg fetch
-blood test
+blood run app.tools.new_key.main     # put the line it prints into .env
+```
+
+Choose a `DB_PASSWORD` in `.env` too, then:
+
+```sh
+docker compose up -d postgres
 blood run app.main
 ```
 
-Then, in another terminal:
+The API is at [localhost:3000](http://localhost:3000/health) and its documentation at [localhost:3000/documentation](http://localhost:3000/documentation). The database is brought up to date on every start.
 
-```sh
-curl localhost:8080/health
-curl -H 'Authorization: Bearer bob-token' -H 'Content-Type: application/json' -d '{"text":"milk"}' localhost:8080/notes
-curl -H 'Authorization: Bearer bob-token' localhost:8080/notes
-curl -X DELETE -H 'Authorization: Bearer ada-token' localhost:8080/notes/1
+To run everything in containers instead, use `docker compose up`. If you cloned without `--recurse-submodules`, run `git submodule update --init` first.
+
+## Everyday commands
+
+| Command | What it does |
+|---|---|
+| `sh scripts/test.sh` | Runs all tests against a throwaway PostgreSQL in Docker |
+| `blood check && blood lint` | Checks types and style |
+| `blood run app.tools.generate.main -- Book books` | Writes a new resource with its tests, and says where to plug it in |
+| `blood run app.tools.migrate.main -- show` | Lists migrations; `run` and `revert` apply and undo them |
+| `git config core.hooksPath .githooks` | Checks code and commit messages before each commit |
+| `sh scripts/release.sh 1.2.3` | Makes a release commit and tag |
+
+## Find your way
+
+```
+app/
+├── main.blood        starts the server
+├── settings.blood    every setting; .env.example explains them
+├── root.blood        where each controller is mounted, and what a request is given
+├── auth/             sign-up, sign-in, passwords and tokens
+├── users/  posts/    controllers with their database code
+├── images/           uploads to S3
+├── health/  docs/    health checks and API documentation
+├── i18n/             texts in each language
+├── database/         migrations
+└── tools/            command-line programs
 ```
 
-| Route | Who may call it |
-|---|---|
-| `GET /health` | Anyone |
-| `GET /notes`, `POST /notes` | Any signed-in user |
-| `DELETE /notes/{id}` | Admins |
-
-The example knows two users: `ada-token` is an admin and `bob-token` isn't. Both tokens are public, so they protect nothing.
-
-If you cloned without `--recurse-submodules`, run `git submodule update --init`.
+Tests sit next to the code they test, in `*_tests.blood`.
 
 ## Work on the framework
 
 Edits in `aorta/` reach the app straight away. Commit and push inside `aorta/` first, then commit the updated submodule here. [Why it's one submodule](docs/adr/0001-mount-the-framework-as-one-submodule.md).
-
-## Status
-
-A notes API with users and an admin role. Notes are kept in memory, so they're gone when the server stops. It will use every feature of aorta v0.1 as they arrive.
 
 ## License
 
