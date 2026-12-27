@@ -218,7 +218,8 @@ priv fn post_columns() -> sql.Query { sql"id::text AS id, ${iso("created_at")} A
 
 priv fn texts_of(ids: Vec<str>) -> Vec<TextRow> needs { sql.Db } fails { sql.Error } {
     if ids.is_empty() { return [] }
-    sql"SELECT post_id::text AS post_id, title, description, language_code::text AS language_code FROM post_translations WHERE post_id::text IN ${sql.list(ids)} ORDER BY language_code".query_as<TextRow>()?
+    let wanted = "{${std.text.join(ids, ",")}}"
+    sql"SELECT post_id::text AS post_id, title, description, language_code::text AS language_code FROM post_translations WHERE post_id = ANY($wanted::uuid[]) ORDER BY language_code".query_as<TextRow>()?
 }
 
 pub layer PostQueries.Live: PostQueries needs { sql.Db } {
