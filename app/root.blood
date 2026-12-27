@@ -37,7 +37,7 @@ pub layer Root.Live: Root needs { Auth, AuthV1, Users, Posts, Health, Documentat
     fn documentation(mut r: http.At<Documentation.Http.Routes>) -> http.Response { Documentation.Http.handle(mut r) }
 }
 
-pub bundle AppModule = { UsersModule, PostsModule, HealthModule, AuthV1.Live, Root.Live, Root.Http.App }
+pub bundle AppModule = { UsersModule, PostsModule, AuthV1.Live, Root.Live, Root.Http.App }
 
 /// Parts of the application that can be switched off.
 pub struct Extras {
@@ -45,6 +45,10 @@ pub struct Extras {
     pub bucket: Option<aorta.s3.Bucket> = .None,
     /// The OpenAPI document.
     pub documentation: Option<str> = .None,
+    /// The NATS server through which other services are reached.
+    pub nats: Option<aorta.nats.Server> = .None,
+    /// Log every query, with how long it took but without its values.
+    pub log_queries: bool = false,
 }
 
 /// The application. What it's given here outlives requests: everything in `run` is made anew for each.
@@ -53,6 +57,6 @@ pub layer App.Live(pool: sql.pg.Pool, keys: TokenKeys, texts: Texts, extras: Ext
     fn guards() -> aorta.Guards fails { aorta.GuardError } { aorta.Guards.new(Root.Http.contract(), Root.access_rules())? }
 
     fn run(mut call: aorta.Call) {
-        provide { aorta.RequestScope(call.scope()), sql.pg.Pooled(pool), Translations.Live(texts), Images.Live(extras.bucket), Documentation.Live(extras.documentation), Auth.Live(keys), AppModule } { call.run() }
+        provide { aorta.RequestScope(call.scope()), sql.pg.Pooled(pool), sql.SlowLog(if extras.log_queries { 0 } else { std.u64.MAX }), Translations.Live(texts), Images.Live(extras.bucket), Documentation.Live(extras.documentation), Health.Live(extras.nats), Auth.Live(keys), AppModule } { call.run() }
     }
 }

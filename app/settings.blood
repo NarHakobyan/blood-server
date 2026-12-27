@@ -27,6 +27,10 @@ pub struct Settings {
     pub db_database: str = "awesome_nest_db",
     pub enable_orm_logs: bool = false,
 
+    pub nats_enabled: bool = false,
+    pub nats_host: str = "localhost",
+    pub nats_port: u16 = 4222,
+
     /// The largest request, which limits uploads: 5 MB.
     pub max_body: u64 = 5_242_880,
     pub aws_access_key_id: Option<str> = .None,
@@ -80,6 +84,11 @@ pub fn Settings.server(s: Settings) -> aorta.Options {
             allow_credentials: true,
         }),
     }
+}
+
+/// The NATS server, or `.None` while it's off.
+pub fn Settings.nats(s: Settings) -> Option<aorta.nats.Server> {
+    if s.nats_enabled { .Some(aorta.nats.Server { host: s.nats_host.clone(), port: s.nats_port }) } else { .None }
 }
 
 /// How this application calls other servers. Only a store of your own may be on a private network

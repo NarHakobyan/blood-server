@@ -28,7 +28,7 @@ pub fn main() -> u8 {
                 http.DnsLookup,
                 http.ClientFetch(settings.client()),
                 Authenticator(pool, keys),
-                App.Live(pool, keys, texts, Extras { bucket: settings.bucket(), documentation }),
+                App.Live(pool, keys, texts, Extras { bucket: settings.bucket(), documentation, nats: settings.nats(), log_queries: settings.enable_orm_logs }),
             } { aorta.serve(settings.server())? }
             0
         } catch {

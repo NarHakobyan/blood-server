@@ -33,3 +33,18 @@ test "without a database, health says so and signing in is unavailable rather th
         }
     }
 }
+
+test "a service that can't be reached makes health fail, and says which" {
+    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+        let pool = sql.pg.Pool.open_url("postgres://nobody@127.0.0.1:1/none")?
+        defer pool.close()
+        let keys = TokenKeys.from(test_settings())?
+        let texts = test_texts()?
+        let nowhere = aorta.nats.Server { host: "127.0.0.1", port: 1 }
+        provide { Authenticator(pool, keys), App.Live(pool, keys, texts, Extras { nats: .Some(nowhere) }) } {
+            let res = aorta.call(http.TestReq.get("/health"))?
+            assert res.status == 503
+            assert res.json<HealthReport>()?.error.get_cloned("search-service-health") == .Some(Part { status: "down" })
+        }
+    }
+}

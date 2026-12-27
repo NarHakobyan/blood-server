@@ -23,15 +23,26 @@ pub service Health {
     fn check() -> http.Response
 }
 
-pub layer Health.Live: Health needs { sql.Db } {
+/// The subject the search service answers health checks on.
+priv const SEARCH_SERVICE: str = "search-service-health"
+
+/// How long a part may take to answer.
+priv const PATIENCE_MS: u64 = 1500
+
+/// Checks the database, and the search service if `nats` says where to ask for it.
+pub layer Health.Live(nats: Option<aorta.nats.Server>): Health needs { sql.Db, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random } {
     fn check() -> http.Response {
         let database = (try sql"SELECT 1::bigint".scalar<i64>()).is_ok()
-        let report = report_on([("database", database)])
+        let parts: Vec<(str, bool)> = [("database", database)]
+        if nats is .Some(server) {
+            let question = std.json.Value.parse(r#"{"check":true}"#) ?? .Null
+            let answer = try server.send(SEARCH_SERVICE, question, PATIENCE_MS)
+            parts.push((SEARCH_SERVICE, match answer { .Ok(said) => !(said.get_view("status") is .Some(.Str { value: "down" })), .Err(_) => false }))
+        }
+        let report = report_on(parts)
         http.Response.json(if report.error.len() == 0 { 200 } else { 503 }, report)
     }
 }
-
-pub bundle HealthModule = { Health.Live }
 
 priv fn report_on(parts: Vec<(str, bool)>) -> HealthReport {
     let report = HealthReport { status: "ok", info: Map.new(), error: Map.new(), details: Map.new() }
