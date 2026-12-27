@@ -21,7 +21,7 @@ blood run app.tools.new_key.main     # put the line it prints into .env
 Choose a `DB_PASSWORD` in `.env` too, then:
 
 ```sh
-docker compose up -d postgres
+docker compose up -d --wait postgres
 blood run app.main
 ```
 
