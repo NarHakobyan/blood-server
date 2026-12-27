@@ -35,8 +35,9 @@ To run everything in containers instead, use `docker compose up`. If you cloned 
 |---|---|
 | `sh scripts/test.sh` | Runs all tests against a throwaway PostgreSQL in Docker |
 | `blood check && blood lint` | Checks types and style |
-| `blood run app.tools.generate.main -- Book books` | Writes a new module with its migration and tests, and says where to plug it in |
-| `blood run app.tools.migrate.main -- show` | Lists migrations; `run` and `revert` apply and undo them |
+| `blood run app.tools.generate.main -- Book books` | Writes a new module with its entity and tests, and says where to plug it in |
+| `blood run app.tools.migrate.main -- generate add_price` | Writes the migration that makes the database match the entities |
+| `blood run app.tools.migrate.main -- show` | Lists migrations; `run` and `revert` apply and undo them, and `check` says whether the entities and the database agree |
 | `git config core.hooksPath .githooks` | Checks code and commit messages before each commit |
 | `sh scripts/release.sh 1.2.3` | Makes a release commit and tag |
 
@@ -53,7 +54,7 @@ src/
 │   └── dto/
 ├── constants/                roles, languages, order
 ├── database/
-│   └── migrations/           one file for each step
+│   └── migrations/           one file for each migration
 ├── exceptions/  filters/     errors, and what clients are told about database errors
 ├── i18n/                     texts in each language
 ├── modules/
@@ -68,6 +69,14 @@ src/
 Decorators, guards, interceptors and validators are the framework's job, so they're in `aorta/`. [This list](docs/from-nest.md#files) covers every other file that moved.
 
 Tests sit next to the code they test, in `*_tests.blood`.
+
+## Change a table
+
+1. Change its entity, such as `src/modules/post/post_entity.blood`. If you rename a field or a table, say what it was called: `@aorta.orm.Entity(was: "old_name")`.
+2. Write the migration with `blood run app.tools.migrate.main -- generate <name>`. The database has to be running and up to date.
+3. Read the file it wrote, and add it to the list in `src/database/migrations.blood`.
+
+A new entity also goes in the list of `entities` in that file. A test fails while the entities and the migrations disagree. [How entities work](aorta/README.md#tables).
 
 ## Work on the framework
 

@@ -14,6 +14,7 @@ We also ran both servers and sent them the same requests, with the original at c
 | `src/filters/bad-request.filter.ts`, `src/modules/auth/public.strategy.ts` | In the framework, `aorta` |
 | `src/filters/constraint-errors.ts` | Handled where a user is registered, in `src/modules/auth/auth_controller.blood` |
 | `src/common/abstract-client.service.ts`, `src/exceptions/page-type.exception.ts` | `aorta.nats` |
+| `ormconfig.ts` | `entities()` in `src/database/migrations.blood`, and the settings |
 | `src/entity-subscribers/user-subscriber.ts` | `hash_password` in `src/common/utils.blood`, called when registering |
 | `src/shared/services/generator.service.ts` | `aorta.Id` |
 | `src/database/migrations/` | The same folder, with short numbers instead of timestamps. `src/database/migrations.blood` runs them |
@@ -25,7 +26,6 @@ We also ran both servers and sent them the same requests, with the original at c
 | `src/common/dto/page-options.dto.spec.ts` | `src/modules/user/user_controller_tests.blood` |
 | `src/common/request-validation.spec.ts` | Not needed: a type without rules can't be a request body |
 | `src/modules/health-checker/health-checker.module.ts`, `src/shared/shared.module.ts` | `src/app_module.blood`, because these parts are made with settings |
-| `src/modules/user/user-settings.entity.ts` | No code reads this table. `user_commands.blood` writes it |
 | `src/common/abstract.entity.ts`, `src/common/dto/abstract.dto.ts`, `src/common/dto/base.dto.ts` | No base classes in Blood: each struct lists its fields |
 | `src/interfaces/`, `src/types.ts`, `src/boilerplate.polyfill.ts`, `src/metadata.ts`, `src/snake-naming.strategy.ts`, `src/test.ts` | Only needed by TypeScript or TypeORM |
 | `test/` | The `_tests.blood` files send real requests to the whole application |
@@ -99,10 +99,14 @@ Only here: `src/tools/` has the command-line programs, and `src/test_support_tes
 
 | Original | Now | Proof |
 |---|---|---|
-| PostgreSQL through TypeORM | Blood's `sql` and `sql.pg`, with queries written as SQL | Every test in `src/` |
-| Entities with ids and timestamps | `Account` and `PostRow` | `user_controller_tests`, `post_controller_tests` |
+| PostgreSQL through TypeORM | `aorta.orm`, on Blood's `sql` and `sql.pg` | Every test in `src/` |
+| Entities with ids, timestamps and relations | `@derive(aorta.orm.Entity)` on `UserEntity`, `UserSettingsEntity`, `PostEntity` and `PostTranslationEntity` | `aorta/table_tests`, `migrations_tests` |
+| The query builder: `leftJoinAndSelect`, `where`, `orWhere`, `skip`, `take` | `query()` with `with`, `filter`, `any_of` and `page` | `aorta/query_tests` |
+| `save`, `merge` and `remove` | `insert`, `change` and `delete`, which name what they write | `aorta/write_tests` |
+| `TypeOrmModule.forRoot`, `forFeature` and `@InjectRepository` | `provide { sql.pg.Pooled(pool) }`, and functions with `needs { sql.Db }` | Every test in `src/` |
 | `@Transactional` | `sql.tx_write` | `auth_controller_tests` |
-| Migrations on start; run, revert and show | `src/database/migrations.blood`, `app.tools.migrate` | `migrations_tests` |
+| Migrations on start; run, revert and show | `src/database/migrations.blood`, `app.tools.migrate`, `aorta.orm` | `migrations_tests`, `aorta/migration_tests` |
+| `migration:generate`, also with `--check` | `app.tools.migrate`, with `generate` and `check` | `aorta/compare_tests`, `migrations_tests` |
 | Query logging | `ENABLE_ORM_LOGS` | Tried by hand |
 | Asking other services through NATS | `aorta.nats` | `aorta/nats_tests`, and tried against a real server |
 
@@ -127,7 +131,7 @@ Only here: `src/tools/` has the command-line programs, and `src/test_support_tes
 | The `agent` and `chat` modules in its README | They aren't in the repository |
 | Node, Bun and Deno | Blood compiles to a program of its own |
 | Hot reload with Vite | Blood has no equivalent. Restart after a change |
-| Generating migrations from entities | There are no entities to compare with. The generator writes a first migration |
+| `save()` that finds out what changed, cascades in the application, subscribers, lazy relations, entity inheritance, many-to-many relations and `synchronize` | [Entities don't track changes](../aorta/docs/adr/0003-entities-dont-track-changes.md), and nothing here used the rest |
 | `docker-compose_mysql.yml` | Blood's `sql` has no MySQL adapter |
 | Listening for NATS messages | The original connects, but has no handlers |
 | `findByUsernameOrEmail`, `fullName` | Nothing calls them, and `username` isn't a column |
