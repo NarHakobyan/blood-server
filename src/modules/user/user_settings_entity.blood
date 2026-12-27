@@ -1,0 +1,20 @@
+namespace app
+
+/// What a user has confirmed about themselves.
+@derive(aorta.orm.Entity)
+@aorta.orm.Entity(table: "user_settings")
+pub struct UserSettingsEntity {
+    pub id: aorta.Id,
+    @aorta.orm.Entity(created: true)
+    pub created_at: std.time.Timestamp,
+    @aorta.orm.Entity(updated: true)
+    pub updated_at: std.time.Timestamp,
+    @aorta.orm.Entity(default: "false")
+    pub is_email_verified: bool,
+    @aorta.orm.Entity(default: "false")
+    pub is_phone_verified: bool,
+    @aorta.orm.Entity(unique: true)
+    pub user_id: aorta.Id,
+    @aorta.orm.Entity(here: "user_id", on_delete: "CASCADE", on_update: "CASCADE")
+    pub user: aorta.orm.One<UserEntity>,
+}

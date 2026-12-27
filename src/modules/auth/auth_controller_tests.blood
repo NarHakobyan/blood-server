@@ -78,14 +78,14 @@ test "a token only works if this application signed it, for this kind of use, an
         provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
             let id = register("ada@example.com")?
             let other = TokenKeys.from(Settings { jwt_private_key: std.Redacted.new("//////////////////////////////////////////8="), db_password: std.Redacted.new("") })?
-            let account = provide { sql.pg.Pooled(db.pool) } { find_account(sql"id = $id::uuid")? } ?? fail std.NotFound {}
+            let user = provide { sql.pg.Pooled(db.pool) } { UserEntity.find(aorta.Id.parse(id) ?? fail std.NotFound {})? } ?? fail std.NotFound {}
             let now = unix_now()
-            assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(keys.issue(account, now)?.token))?.status == 200
-            assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(other.issue(account, now)?.token))?.status == 401
-            assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(keys.issue(account, now - 86401)?.token))?.status == 401
+            assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(keys.issue(user, now)?.token))?.status == 200
+            assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(other.issue(user, now)?.token))?.status == 401
+            assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(keys.issue(user, now - 86401)?.token))?.status == 401
             let refresh = jwt.sign_typed(jwt.Header.new(.EdDSA), AccessClaims { user_id: id, kind: "REFRESH_TOKEN", role: "USER", iat: now, exp: now + 60 }, keys.signing)?
             assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(refresh))?.status == 401
-            let promoted = keys.issue(Account { role: ADMIN, ..account.clone() }, now)?.token
+            let promoted = keys.issue(UserEntity { role: .Admin, ..user.clone() }, now)?.token
             assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(promoted))?.status == 401
         }
     }

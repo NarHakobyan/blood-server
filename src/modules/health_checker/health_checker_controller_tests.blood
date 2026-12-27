@@ -25,8 +25,8 @@ test "without a database, health says so and signing in is unavailable rather th
             let res = aorta.call(http.TestReq.get("/health"))?
             assert res.status == 503
             assert res.body_text()?.contains(r#""error":{"database":{"status":"down"}}"#)
-            let account = Account { id: aorta.Id.new()?.text(), created_at: "", updated_at: "", first_name: .None, last_name: .None, role: USER, email: .None, password: .None, phone: .None, avatar: .None }
-            assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(keys.issue(account, unix_now())?.token))?.status == 503
+            let user = UserEntity { id: aorta.Id.new()?, created_at: std.sys.Clock.wall(), updated_at: std.sys.Clock.wall(), first_name: .None, last_name: .None, role: .User, email: .None, password: .None, phone: .None, avatar: .None, settings: aorta.orm.One {}, posts: aorta.orm.Many {} }
+            assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(keys.issue(user, unix_now())?.token))?.status == 503
             let login = aorta.call(http.TestReq.post("/auth/login").body_json(r#"{"email":"ada@example.com","password":"secret1"}"#))?
             assert login.status == 500
             assert login.body_text()? == r#"{"title":"Internal Server Error","status":500,"code":"error.internal"}"#

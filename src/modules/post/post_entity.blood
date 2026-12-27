@@ -1,6 +1,17 @@
 namespace app
 
-@derive(sql.Row)
-priv struct PostRow { id: str, created_at: str, updated_at: str, user_id: str }
-
-priv fn post_columns() -> sql.Query { sql"id::text AS id, ${iso("created_at")} AS created_at, ${iso("updated_at")} AS updated_at, user_id::text AS user_id" }
+/// A post. What it says is in its translations.
+@derive(aorta.orm.Entity)
+@aorta.orm.Entity(table: "posts")
+pub struct PostEntity {
+    pub id: aorta.Id,
+    @aorta.orm.Entity(created: true)
+    pub created_at: std.time.Timestamp,
+    @aorta.orm.Entity(updated: true)
+    pub updated_at: std.time.Timestamp,
+    pub user_id: aorta.Id,
+    @aorta.orm.Entity(here: "user_id", on_delete: "CASCADE", on_update: "CASCADE")
+    pub user: aorta.orm.One<UserEntity>,
+    @aorta.orm.Entity(there: "post_id", order: "language_code")
+    pub translations: aorta.orm.Many<PostTranslationEntity>,
+}

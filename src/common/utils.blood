@@ -1,9 +1,14 @@
 namespace app
 
-/// Times in rows, as the API shows them: `2026-01-31T09:30:00.000Z`.
-pub fn iso(column: str) -> sql.Query {
-    let named = sql.ident(column)
-    sql"to_char($named AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')"
+priv const SECOND: i64 = 1_000_000_000
+
+/// A time as the API shows it: `2026-01-31T09:30:00.000Z`.
+pub fn iso(time: std.time.Timestamp) -> str {
+    // Counted from the second before, also for times before 1970.
+    let past = (time.ns % SECOND + SECOND) % SECOND
+    let millis = "${past / 1_000_000}"
+    while millis.len() < 3 { millis = "0$millis" }
+    std.time.format_rfc3339(std.time.Timestamp { ns: time.ns - past }).replace("Z", ".${millis}Z")
 }
 
 // Argon2id with the cost OWASP recommends: 19 MiB, 2 passes, 1 lane.

@@ -1,32 +1,34 @@
 namespace app
 
-/// The row of the user who made this request.
-pub fn current_account() -> Account needs { sql.Db, aorta.CurrentUser, aorta.Refusals, std.Log } fails { aorta.Refused } {
-    let .Some(user) = aorta.CurrentUser.user() else { fail aorta.refuse(401, "error.unauthorized") }
-    let found = find_account(sql"id = ${user.id}::uuid") catch { e => fail database_failed(e) }
+/// The user who made this request.
+pub fn current_user() -> UserEntity needs { sql.Db, aorta.CurrentUser, aorta.Refusals, std.Log } fails { aorta.Refused } {
+    let .Some(id) = current_user_id() else { fail aorta.refuse(401, "error.unauthorized") }
+    let found = UserEntity.find(id) catch { e => fail database_failed(e) }
     found ?? fail aorta.refuse(401, "error.unauthorized")
 }
 
-/// The one user that `condition` describes, if there is one.
-pub fn find_account(condition: sql.Query) -> Option<Account> needs { sql.Db } fails { sql.Error } {
-    sql"SELECT ${account_columns()} FROM users WHERE $condition".query_opt<Account>()?
+priv fn current_user_id() -> Option<aorta.Id> needs { aorta.CurrentUser } {
+    let .Some(user) = aorta.CurrentUser.user() else { return .None }
+    aorta.Id.parse(user.id)
 }
 
-priv fn find_accounts(options: PageOptions) -> UserPage needs { sql.Db } fails { sql.Error } {
-    let matching = sql.where_all([sql.opt(options.pattern(), { q => sql"(first_name ILIKE $q OR email ILIKE $q)" })])
-    let count = sql"SELECT count(*) FROM users $matching".scalar<i64>()?
-    let rows = sql"SELECT ${account_columns()} FROM users $matching ORDER BY users.created_at ${options.direction()}, users.id ${options.window()}".query_as<Account>()?
-    UserPage { data: [a.view() for a in rows], meta: PageMeta.of(options, count) }
+priv fn find_users(options: PageOptions) -> UserPage needs { sql.Db } fails { sql.Error } {
+    let c = UserEntity.c()
+    let users = UserEntity.query()
+        .filter(aorta.orm.when(options.pattern(), { q => aorta.orm.any_of([c.first_name.ilike(q), c.email.ilike(q)]) }))
+        .order(c.created_at, options.direction())
+        .order(c.id, .Asc)
+        .page(options.take, options.skip())
+    UserPage { data: [u.view() for u in users.all()?], meta: PageMeta.of(options, users.count()?) }
 }
 
 /// Creates a user together with their settings, or neither.
-pub fn register_user(user: NewUser) -> Account needs { sql.Db, std.sys.Random, std.sys.Clock } fails { sql.Error, std.os.Errno } {
-    let id = sql.tx_write({ mut tx =>
+pub fn register_user(user: UserEntity.New) -> UserEntity needs { sql.Db, std.sys.Random, std.sys.Clock } fails { sql.Error, std.os.Errno } {
+    sql.tx_write({ mut tx =>
         provide { sql.InTx(tx.id()), UserCommands.Live } {
-            let id = UserCommands.create(user)?
-            UserCommands.create_settings(id, NewSettings {})?
-            id
+            let made = UserCommands.create(user)?
+            UserCommands.create_settings(made.id, NewSettings {})?
+            made
         }
     })?
-    find_account(sql"id = $id::uuid")? ?? fail sql.Error.NotFound
 }

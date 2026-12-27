@@ -34,30 +34,30 @@ pub service Posts {
 pub layer Posts.Live: Posts needs { sql.Db, aorta.CurrentUser, aorta.Refusals, Translations, std.Log, std.sys.Random, std.sys.Clock } {
     fn create(draft: PostDraft) -> PostView fails { aorta.Refused } {
         let texts = paired(draft)?
-        let .Some(author) = aorta.CurrentUser.user() else { fail aorta.refuse(401, "error.unauthorized") }
+        let .Some(author) = current_user_id() else { fail aorta.refuse(401, "error.unauthorized") }
         let id = sql.tx_write({ mut tx =>
-            provide { sql.InTx(tx.id()), PostCommands.Live } { PostCommands.create(author.id, texts)? }
+            provide { sql.InTx(tx.id()), PostCommands.Live } { PostCommands.create(author, texts)? }
         }) catch { std.os.Errno { .. } => fail aorta.refuse(500, "error.internal"), e => fail database_failed(e) }
         view_one(id)?
     }
 
     fn list(options: PageOptions) -> PostPage fails { aorta.Refused } {
-        let (rows, texts, count) = provide { PostQueries.Live } { PostQueries.page(options)? } catch { e => fail database_failed(e) }
-        PostPage { data: [view_of(row, texts) for row in rows], meta: PageMeta.of(options, count) }
+        let (posts, count) = provide { PostQueries.Live } { PostQueries.page(options)? } catch { e => fail database_failed(e) }
+        PostPage { data: [view_of(p) for p in posts], meta: PageMeta.of(options, count) }
     }
 
-    fn one(id: aorta.Id) -> PostView fails { aorta.Refused } { view_one(id.text())? }
+    fn one(id: aorta.Id) -> PostView fails { aorta.Refused } { view_one(id)? }
 
     fn update(id: aorta.Id, draft: PostDraft) fails { aorta.Refused } {
         let texts = paired(draft)?
-        own_post(id.text())?
+        own_post(id)?
         sql.tx_write({ mut tx =>
-            provide { sql.InTx(tx.id()), PostCommands.Live } { PostCommands.replace_texts(id.text(), texts)? }
+            provide { sql.InTx(tx.id()), PostCommands.Live } { PostCommands.replace_texts(id, texts)? }
         }) catch { std.os.Errno { .. } => fail aorta.refuse(500, "error.internal"), e => fail database_failed(e) }
     }
 
     fn remove(id: aorta.Id) fails { aorta.Refused } {
-        own_post(id.text())?
-        provide { PostCommands.Live } { PostCommands.remove(id.text())? } catch { e => fail database_failed(e) }
+        own_post(id)?
+        provide { PostCommands.Live } { PostCommands.remove(id)? } catch { e => fail database_failed(e) }
     }
 }

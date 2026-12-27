@@ -15,8 +15,8 @@ priv const DTO: str = r###"namespace app
 @aorta.Output(rename_all: "camelCase")
 pub struct NAMEView { pub id: str, pub created_at: str, pub updated_at: str, pub name: str }
 
-pub fn NAMERow.view(r: NAMERow) -> NAMEView {
-    NAMEView { id: r.id.clone(), created_at: r.created_at.clone(), updated_at: r.updated_at.clone(), name: r.name.clone() }
+pub fn NAMEEntity.view(e: NAMEEntity) -> NAMEView {
+    NAMEView { id: e.id.text(), created_at: iso(e.created_at), updated_at: iso(e.updated_at), name: e.name.clone() }
 }
 
 @derive(aorta.Output, Eq, Show)
@@ -25,37 +25,25 @@ pub struct NAMEPage { pub data: Vec<NAMEView>, pub meta: PageMeta }
 
 priv const ENTITY: str = r###"namespace app
 
-/// A row of `FOLDER`.
-@derive(sql.Row)
-pub struct NAMERow { pub id: str, pub created_at: str, pub updated_at: str, pub name: str }
-
-priv fn SNAKE_columns() -> sql.Query { sql"id::text AS id, ${iso("created_at")} AS created_at, ${iso("updated_at")} AS updated_at, name" }
+@derive(aorta.orm.Entity)
+@aorta.orm.Entity(table: "FOLDER")
+pub struct NAMEEntity {
+    pub id: aorta.Id,
+    @aorta.orm.Entity(created: true)
+    pub created_at: std.time.Timestamp,
+    @aorta.orm.Entity(updated: true)
+    pub updated_at: std.time.Timestamp,
+    pub name: str,
+}
 "###
 
 priv const SERVICE: str = r###"namespace app
 
-pub fn create_SNAKE(draft: NAMEDraft) -> NAMERow needs { sql.Db, std.sys.Random, std.sys.Clock } fails { sql.Error, std.os.Errno } {
-    let id = aorta.Id.new()?.text()
-    sql"INSERT INTO FOLDER (id, name) VALUES ($id::uuid, ${draft.name}) RETURNING ${SNAKE_columns()}".returning_one<NAMERow>()?
-}
-
 pub fn list_FOLDER(options: PageOptions) -> NAMEPage needs { sql.Db } fails { sql.Error } {
-    let count = sql"SELECT count(*) FROM FOLDER".scalar<i64>()?
-    let rows = sql"SELECT ${SNAKE_columns()} FROM FOLDER ORDER BY FOLDER.created_at ${options.direction()}, FOLDER.id ${options.window()}".query_as<NAMERow>()?
-    NAMEPage { data: [r.view() for r in rows], meta: PageMeta.of(options, count) }
+    let c = NAMEEntity.c()
+    let page = NAMEEntity.query().order(c.created_at, options.direction()).order(c.id, .Asc).page(options.take, options.skip())
+    NAMEPage { data: [e.view() for e in page.all()?], meta: PageMeta.of(options, page.count()?) }
 }
-
-pub fn find_SNAKE(id: str) -> Option<NAMERow> needs { sql.Db } fails { sql.Error } {
-    sql"SELECT ${SNAKE_columns()} FROM FOLDER WHERE id = $id::uuid".query_opt<NAMERow>()?
-}
-
-/// The changed row, or `.None` if there's no such row.
-pub fn change_SNAKE(id: str, draft: NAMEDraft) -> Option<NAMERow> needs { sql.Db } fails { sql.Error } {
-    sql"UPDATE FOLDER SET name = ${draft.name}, updated_at = now() WHERE id = $id::uuid RETURNING ${SNAKE_columns()}".returning_opt<NAMERow>()?
-}
-
-/// Whether there was such a row.
-pub fn remove_SNAKE(id: str) -> bool needs { sql.Db } fails { sql.Error } { sql"DELETE FROM FOLDER WHERE id = $id::uuid".exec()? > 0 }
 "###
 
 priv const CONTROLLER: str = r###"namespace app
@@ -93,26 +81,26 @@ pub service PLURAL {
 
 pub layer PLURAL.Live: PLURAL needs { sql.Db, aorta.Refusals, std.Log, std.sys.Random, std.sys.Clock } {
     fn create(draft: NAMEDraft) -> NAMEView fails { aorta.Refused } {
-        let row = create_SNAKE(draft) catch { std.os.Errno { .. } => fail aorta.refuse(500, "error.internal"), e => fail database_failed(e) }
-        row.view()
+        let made = NAMEEntity.insert(NAMEEntity.New { name: draft.name.clone() }) catch { std.os.Errno { .. } => fail aorta.refuse(500, "error.internal"), e => fail database_failed(e) }
+        made.view()
     }
 
     fn list(options: PageOptions) -> NAMEPage fails { aorta.Refused } { list_FOLDER(options) catch { e => fail database_failed(e) } }
 
     fn one(id: aorta.Id) -> NAMEView fails { aorta.Refused } {
-        let found = find_SNAKE(id.text()) catch { e => fail database_failed(e) }
-        let .Some(row) = found else { fail aorta.refuse(404, "error.SINGLENotFound") }
-        row.view()
+        let found = NAMEEntity.find(id) catch { e => fail database_failed(e) }
+        let .Some(entity) = found else { fail aorta.refuse(404, "error.SINGLENotFound") }
+        entity.view()
     }
 
     fn update(id: aorta.Id, draft: NAMEDraft) -> NAMEView fails { aorta.Refused } {
-        let changed = change_SNAKE(id.text(), draft) catch { e => fail database_failed(e) }
-        let .Some(row) = changed else { fail aorta.refuse(404, "error.SINGLENotFound") }
-        row.view()
+        let changed = NAMEEntity.change(id).set(NAMEEntity.c().name, draft.name).row() catch { e => fail database_failed(e) }
+        let .Some(entity) = changed else { fail aorta.refuse(404, "error.SINGLENotFound") }
+        entity.view()
     }
 
     fn remove(id: aorta.Id) fails { aorta.Refused } {
-        let gone = remove_SNAKE(id.text()) catch { e => fail database_failed(e) }
+        let gone = NAMEEntity.delete(id) catch { e => fail database_failed(e) }
         if !gone { fail aorta.refuse(404, "error.SINGLENotFound") }
     }
 }
@@ -123,24 +111,6 @@ priv const MODULE: str = r###"namespace app
 pub bundle PLURALModule = { PLURAL.Live }
 "###
 
-priv const MIGRATION: str = r###"namespace app
-
-priv fn create_FOLDER_table() -> Step {
-    Step {
-        version: VERSION
-        name: "create_FOLDER"
-        up: """
-            CREATE TABLE FOLDER (
-                id uuid PRIMARY KEY,
-                created_at timestamptz NOT NULL DEFAULT now(),
-                updated_at timestamptz NOT NULL DEFAULT now(),
-                name text NOT NULL
-            );
-            """
-        down: "DROP TABLE FOLDER;"
-    }
-}
-"###
 
 priv const TESTS: str = r###"namespace app
 
@@ -169,7 +139,7 @@ test "FOLDER are created, listed, changed and deleted by those who may" {
 }
 "###
 
-priv const NEXT: str = r###"Wrote src/modules/SNAKE and a migration. Four things are left:
+priv const NEXT: str = r###"Wrote src/modules/SNAKE. Five things are left:
 
 1. src/app_module.blood, in `service Root`:
 
@@ -186,15 +156,22 @@ priv const NEXT: str = r###"Wrote src/modules/SNAKE and a migration. Four things
         .with<NAMEDraft>()
         .with<NAMEPage>()
 
-4. src/database/migrations.blood, at the end of the list in `schema`:
+4. src/database/migrations.blood, at the end of the list in `entities`:
 
-    create_FOLDER_table()
+    NAMEEntity.table()
+
+5. The migration. With the database running:
+
+    blood run app.tools.migrate.main -- run
+    blood run app.tools.migrate.main -- generate create_FOLDER
+
+   It says what to add to the list in `schema`.
 
 Then run: sh scripts/test.sh
 "###
 
 /// `blood run app.tools.generate.main -- Book books`: writes a module with its controller, service,
-/// entity, DTOs, migration and tests, and says where to plug it in.
+/// entity, DTOs and tests, and says where to plug it in and how to make its table.
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         let args = std.os.args()
@@ -220,7 +197,6 @@ pub fn main() -> u8 {
                 ("$module/${one}_module.blood", MODULE),
                 ("$module/dtos/${one}_dto.blood", DTO),
                 ("$module/dtos/create_${one}_dto.blood", CREATE_DTO),
-                ("src/database/migrations/${four_digits(app.schema().len() + 1)}_create_${plural}_table.blood", MIGRATION),
             ] { std.sys.write_text(path, filled(template, name, plural))? }
             std.sys.Stdio.eprintln(filled(NEXT, name, plural))
             0
@@ -250,21 +226,12 @@ priv fn snake(name: str) -> str {
     out
 }
 
-/// `4` as `0004`, so that files sort in the order they run.
-priv fn four_digits(n: u64) -> str {
-    let out = "$n"
-    while out.len() < 4 { out = "0$out" }
-    out
-}
-
 priv fn filled(template: str, name: str, folder: str) -> str {
     let plural = "${std.text.upper(folder[0..1])}${folder[1..folder.len()]}"
-    let version = app.schema().len() + 1
     template
         .replace("NAME", name)
         .replace("PLURAL", plural)
         .replace("FOLDER", folder)
         .replace("SINGLE", "${std.text.lower(name[0..1])}${name[1..name.len()]}")
         .replace("SNAKE", snake(name))
-        .replace("VERSION", "$version")
 }

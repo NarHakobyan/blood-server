@@ -18,17 +18,17 @@ pub struct UserView {
     pub is_active: Option<bool> = .None,
 }
 
-pub fn Account.view(a: Account) -> UserView {
+pub fn UserEntity.view(u: UserEntity) -> UserView {
     UserView {
-        id: a.id.clone(),
-        created_at: a.created_at.clone(),
-        updated_at: a.updated_at.clone(),
-        first_name: a.first_name.clone(),
-        last_name: a.last_name.clone(),
-        role: a.role.clone(),
-        email: a.email.clone(),
-        avatar: a.avatar.clone(),
-        phone: a.phone.clone(),
+        id: u.id.text(),
+        created_at: iso(u.created_at),
+        updated_at: iso(u.updated_at),
+        first_name: u.first_name.clone(),
+        last_name: u.last_name.clone(),
+        role: u.role.text(),
+        email: u.email.clone(),
+        avatar: u.avatar.clone(),
+        phone: u.phone.clone(),
     }
 }
 

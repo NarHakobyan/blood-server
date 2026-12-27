@@ -6,41 +6,44 @@ priv fn paired(draft: PostDraft) -> Vec<PostText> needs { aorta.Refusals } fails
     for i in 0..draft.title.len() {
         let t = draft.title[i]
         let field = "title[$i].languageCode"
-        if !LANGUAGES.to_vec().contains(t.language_code) { fail aorta.refuse_field(field, "one_of", "must be one of ${std.text.join(LANGUAGES.to_vec(), ", ")}") }
-        if out.any({ seen => seen.language == t.language_code }) { fail aorta.refuse_field(field, "repeated", "must not repeat a language") }
+        let .Some(language) = LanguageCode.parse(t.language_code) else { fail aorta.refuse_field(field, "one_of", "must be one of ${std.text.join(LANGUAGES.to_vec(), ", ")}") }
+        if out.any({ seen => seen.language == language }) { fail aorta.refuse_field(field, "repeated", "must not repeat a language") }
         let .Some(d) = draft.description.find({ d => d.language_code == t.language_code }) else {
             fail aorta.refuse_field("description", "missing_language", "must have a text in ${t.language_code}")
         }
-        out.push(PostText { language: t.language_code.clone(), title: t.text.clone(), description: d.text.clone() })
+        out.push(PostText { language, title: t.text.clone(), description: d.text.clone() })
     }
     for language in LANGUAGES {
-        if !out.any({ t => t.language == language }) { fail aorta.refuse_field("title", "missing_language", "must have a text in $language") }
+        if !out.any({ t => t.language.text() == language }) { fail aorta.refuse_field("title", "missing_language", "must have a text in $language") }
     }
     if draft.description.len() != out.len() { fail aorta.refuse_field("description", "repeated", "must not repeat a language") }
     out
 }
 
 /// Refuses unless the post exists and the current user wrote it or is an admin.
-priv fn own_post(id: str) needs { sql.Db, aorta.CurrentUser, aorta.Refusals, std.Log } fails { aorta.Refused } {
+priv fn own_post(id: aorta.Id) needs { sql.Db, aorta.CurrentUser, aorta.Refusals, std.Log } fails { aorta.Refused } {
     let found = provide { PostQueries.Live } { PostQueries.one(id)? } catch { e => fail database_failed(e) }
-    let .Some((row, _)) = found else { fail post_not_found() }
+    let .Some(post) = found else { fail post_not_found() }
     let .Some(user) = aorta.CurrentUser.user() else { fail aorta.refuse(401, "error.unauthorized") }
-    if row.user_id != user.id && !user.roles.contains(ADMIN) { fail not_post_author() }
+    if post.user_id.text() != user.id && !user.roles.contains(ADMIN) { fail not_post_author() }
 }
 
-priv fn view_one(id: str) -> PostView needs { sql.Db, aorta.Refusals, Translations, std.Log } fails { aorta.Refused } {
+priv fn view_one(id: aorta.Id) -> PostView needs { sql.Db, aorta.Refusals, Translations, std.Log } fails { aorta.Refused } {
     let found = provide { PostQueries.Live } { PostQueries.one(id)? } catch { e => fail database_failed(e) }
-    let .Some((row, texts)) = found else { fail post_not_found() }
-    view_of(row, texts)
+    let .Some(post) = found else { fail post_not_found() }
+    view_of(post)
 }
 
-/// Shows `row` with those of `texts` that belong to it.
-priv fn view_of(row: PostRow, texts: Vec<TextRow>) -> PostView needs { Translations } {
-    let own = [PostTranslation { title: t.title.clone(), description: t.description.clone(), language_code: t.language_code.clone() } for t in texts if t.post_id == row.id]
+/// Shows a post that was loaded with its translations.
+priv fn view_of(post: PostEntity) -> PostView needs { Translations } {
+    let own: Vec<PostTranslation> = match post.translations.rows {
+        .Some(texts) => [PostTranslation { title: t.title.clone(), description: t.description.clone(), language_code: t.language_code.text() } for t in texts]
+        .None => []
+    }
     let view = PostView {
-        id: row.id.clone(),
-        created_at: row.created_at.clone(),
-        updated_at: row.updated_at.clone(),
+        id: post.id.text(),
+        created_at: iso(post.created_at),
+        updated_at: iso(post.updated_at),
         title: .None,
         description: .None,
         info: Translations.say("admin.keywords.admin"),

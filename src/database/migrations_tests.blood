@@ -18,3 +18,17 @@ test "migrations can be undone one by one and run again" {
         }
     }
 }
+
+test "the entities and the migrations describe the same tables" {
+    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+        provide { sql.pg.Pooled(db.pool) } {
+            let found = aorta.orm.compare(entities(), migrations())?
+            assert found.up == []
+            assert found.down == []
+            // A table without an entity, or something else that no entity describes.
+            assert found.left_alone == []
+        }
+    }
+}

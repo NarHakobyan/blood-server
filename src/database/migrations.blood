@@ -1,38 +1,23 @@
 namespace app
 
-/// One step of the schema, and how to undo it.
+/// One migration, as the files in `migrations/` write it.
 pub struct Step { pub version: i64, pub name: str, pub up: str, pub down: str }
 
-/// The schema, oldest step first: one file each in `migrations/`. Never change a step that has run
+/// The migrations, oldest first: one file each in `migrations/`. Never change one that has run
 /// anywhere: add a new one.
 pub fn schema() -> Vec<Step> { [create_users_table(), add_user_settings(), add_posts_table()] }
 
-/// Brings the database up to date, and answers how many steps that took.
-pub fn migrate() -> u64 needs { sql.Db } fails { sql.Error } {
-    sql.migrate([sql.Migration { version: s.version, name: s.name.clone(), up: s.up.clone() } for s in schema()])?
-}
+/// Every entity's table. A new migration is what the database lacks to match them.
+pub fn entities() -> Vec<aorta.orm.Table> { [UserEntity.table(), UserSettingsEntity.table(), PostEntity.table(), PostTranslationEntity.table()] }
 
-@derive(Copy, sql.Row)
-priv struct Applied { version: i64 }
+/// [[schema]] in the framework's words.
+pub fn migrations() -> Vec<aorta.orm.Migration> { [aorta.orm.Migration { version: s.version, name: s.name.clone(), up: s.up.clone(), down: s.down.clone() } for s in schema()] }
+
+/// Brings the database up to date, and answers how many migrations that took.
+pub fn migrate() -> u64 needs { sql.Db } fails { sql.Error } { aorta.orm.migrate(migrations())? }
 
 /// The versions that have run, oldest first.
-pub fn applied() -> Vec<i64> needs { sql.Db } fails { sql.Error } {
-    let there = sql"SELECT to_regclass('schema_migrations') IS NOT NULL".scalar<bool>()?
-    if !there { return [] }
-    [a.version for a in sql"SELECT version FROM schema_migrations ORDER BY version".query_as<Applied>()?]
-}
+pub fn applied() -> Vec<i64> needs { sql.Db } fails { sql.Error } { aorta.orm.applied()? }
 
-/// Undoes the newest step that has run, and answers its name, or `.None` when there is none.
-pub fn revert() -> Option<str> needs { sql.Db } fails { sql.Error } {
-    let versions = applied()?
-    if versions.is_empty() { return .None }
-    let last = versions[versions.len() - 1]
-    let .Some(step) = schema().find({ s => s.version == last }) else { fail sql.Error.MigrationMismatch { version: last } }
-    sql.tx_write({ mut tx =>
-        for statement in step.down.split(";") {
-            if statement.trim() != "" { let _ = tx.exec(sql.unsafe_raw(statement))? }
-        }
-        let _ = tx.exec(sql"DELETE FROM schema_migrations WHERE version = $last")?
-    })?
-    .Some(step.name.clone())
-}
+/// Undoes the newest migration that has run, and answers its name, or `.None` when there is none.
+pub fn revert() -> Option<str> needs { sql.Db } fails { sql.Error } { aorta.orm.revert(migrations())? }

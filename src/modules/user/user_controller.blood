@@ -24,17 +24,17 @@ pub service Users {
 
 pub layer Users.Live: Users needs { sql.Db, aorta.CurrentUser, aorta.Refusals, Translations, std.Log } {
     fn greeting() -> Greeting fails { aorta.Refused } {
-        let account = current_account()?
-        Greeting { text: "${Translations.say("admin.keywords.admin")} ${account.first_name ?? ""}" }
+        let user = current_user()?
+        Greeting { text: "${Translations.say("admin.keywords.admin")} ${user.first_name ?? ""}" }
     }
 
     fn list(options: PageOptions) -> UserPage fails { aorta.Refused } {
-        find_accounts(options) catch { e => fail database_failed(e) }
+        find_users(options) catch { e => fail database_failed(e) }
     }
 
     fn one(id: aorta.Id) -> UserView fails { aorta.Refused } {
-        let found = find_account(sql"id = ${id.text()}::uuid") catch { e => fail database_failed(e) }
-        let .Some(account) = found else { fail user_not_found() }
-        account.view()
+        let found = UserEntity.find(id) catch { e => fail database_failed(e) }
+        let .Some(user) = found else { fail user_not_found() }
+        user.view()
     }
 }

@@ -117,7 +117,7 @@ test "deleting a user deletes their posts" {
             let token = token_for("ada@example.com")?
             let _ = aorta.call(http.TestReq.post("/posts").bearer(token).body_json(DRAFT))?
             provide { sql.pg.Pooled(db.pool) } {
-                assert provide { PostQueries.Live } { PostQueries.by_user(ada)?.len() } == 1
+                assert provide { PostQueries.Live } { PostQueries.by_user(aorta.Id.parse(ada) ?? fail std.NotFound {})?.len() } == 1
                 let _ = sql"DELETE FROM users WHERE id = $ada::uuid".exec()?
                 assert sql"SELECT count(*) FROM post_translations".scalar<i64>()? == 0
             }

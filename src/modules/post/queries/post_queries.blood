@@ -1,34 +1,24 @@
 namespace app
 
-/// Reading posts, together with their texts.
+/// Reading posts, together with their translations.
 pub service PostQueries {
-    fn one(id: str) -> Option<(PostRow, Vec<TextRow>)> fails { sql.Error }
-    /// One page of posts, the texts of all of them, and how many posts there are in total.
-    fn page(options: PageOptions) -> (Vec<PostRow>, Vec<TextRow>, i64) fails { sql.Error }
-    fn by_user(user_id: str) -> Vec<PostRow> fails { sql.Error }
+    fn one(id: aorta.Id) -> Option<PostEntity> fails { sql.Error }
+    /// One page of posts, and how many posts there are in total.
+    fn page(options: PageOptions) -> (Vec<PostEntity>, i64) fails { sql.Error }
+    fn by_user(user_id: aorta.Id) -> Vec<PostEntity> fails { sql.Error }
 }
 
 pub layer PostQueries.Live: PostQueries needs { sql.Db } {
-    fn one(id: str) -> Option<(PostRow, Vec<TextRow>)> fails { sql.Error } {
-        let .Some(row) = sql"SELECT ${post_columns()} FROM posts WHERE id = $id::uuid".query_opt<PostRow>()? else { return .None }
-        let texts = texts_of([row.id.clone()])?
-        .Some((row, texts))
+    fn one(id: aorta.Id) -> Option<PostEntity> fails { sql.Error } { posts().filter(PostEntity.c().id.eq(id)).first()? }
+
+    fn page(options: PageOptions) -> (Vec<PostEntity>, i64) fails { sql.Error } {
+        let page = posts().order(PostEntity.c().created_at, options.direction()).order(PostEntity.c().id, .Asc).page(options.take, options.skip())
+        (page.all()?, page.count()?)
     }
 
-    fn page(options: PageOptions) -> (Vec<PostRow>, Vec<TextRow>, i64) fails { sql.Error } {
-        let count = sql"SELECT count(*) FROM posts".scalar<i64>()?
-        let rows = sql"SELECT ${post_columns()} FROM posts ORDER BY posts.created_at ${options.direction()}, posts.id ${options.window()}".query_as<PostRow>()?
-        let texts = texts_of([r.id.clone() for r in rows])?
-        (rows, texts, count)
-    }
-
-    fn by_user(user_id: str) -> Vec<PostRow> fails { sql.Error } {
-        sql"SELECT ${post_columns()} FROM posts WHERE user_id = $user_id::uuid ORDER BY posts.created_at, posts.id".query_as<PostRow>()?
+    fn by_user(user_id: aorta.Id) -> Vec<PostEntity> fails { sql.Error } {
+        posts().filter(PostEntity.c().user_id.eq(user_id)).order(PostEntity.c().created_at, .Asc).order(PostEntity.c().id, .Asc).all()?
     }
 }
 
-priv fn texts_of(ids: Vec<str>) -> Vec<TextRow> needs { sql.Db } fails { sql.Error } {
-    if ids.is_empty() { return [] }
-    let wanted = "{${std.text.join(ids, ",")}}"
-    sql"SELECT post_id::text AS post_id, title, description, language_code::text AS language_code FROM post_translations WHERE post_id = ANY($wanted::uuid[]) ORDER BY language_code".query_as<TextRow>()?
-}
+priv fn posts() -> aorta.orm.Query<PostEntity> { PostEntity.query().with(PostEntity.r().translations) }

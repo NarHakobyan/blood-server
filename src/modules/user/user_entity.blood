@@ -1,20 +1,26 @@
 namespace app
 
-/// A row of `users`. It holds the password's hash, so it can't be printed by accident.
-@derive(sql.Row)
-pub struct Account {
-    pub id: str,
-    pub created_at: str,
-    pub updated_at: str,
+/// Someone who registered. It holds the password's hash, so it can't be printed by accident.
+@derive(aorta.orm.Entity)
+@aorta.orm.Entity(table: "users")
+pub struct UserEntity {
+    pub id: aorta.Id,
+    @aorta.orm.Entity(created: true)
+    pub created_at: std.time.Timestamp,
+    @aorta.orm.Entity(updated: true)
+    pub updated_at: std.time.Timestamp,
     pub first_name: Option<str>,
     pub last_name: Option<str>,
-    pub role: str,
+    @aorta.orm.Entity(default: "'USER'")
+    pub role: RoleType,
+    @aorta.orm.Entity(unique: true)
     pub email: Option<str>,
+    /// Hashed, never as it was typed.
     pub password: Option<str>,
     pub phone: Option<str>,
     pub avatar: Option<str>,
-}
-
-priv fn account_columns() -> sql.Query {
-    sql"id::text AS id, ${iso("created_at")} AS created_at, ${iso("updated_at")} AS updated_at, first_name, last_name, role::text AS role, email, password, phone, avatar"
+    @aorta.orm.Entity(there: "user_id")
+    pub settings: aorta.orm.One<UserSettingsEntity>,
+    @aorta.orm.Entity(there: "user_id")
+    pub posts: aorta.orm.Many<PostEntity>,
 }

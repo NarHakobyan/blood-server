@@ -17,15 +17,17 @@ pub layer Authenticator(pool: sql.pg.Pool, keys: TokenKeys): aorta.Authenticator
         let .Some(token) = req.bearer() else { return .None }
         let .Some(read) = (try jwt.verify_typed<AccessClaims>(token, keys.verifying, jwt.Validation.new(.EdDSA, unix_now()))).ok() else { return .None }
         let claims = read.payload
-        if claims.kind != ACCESS_TOKEN || aorta.Id.parse(claims.user_id) is .None { return .None }
-        // The role is checked too, so that a token stops working when someone's role changes.
+        if claims.kind != ACCESS_TOKEN { return .None }
+        let .Some(id) = aorta.Id.parse(claims.user_id) else { return .None }
         let found = provide { sql.pg.Pooled(pool) } {
-            find_account(sql"id = ${claims.user_id}::uuid AND role::text = ${claims.role}") catch { e => {
+            UserEntity.find(id) catch { e => {
                 log_database_error(e)
                 fail aorta.Unavailable {}
             } }
         }
-        let .Some(account) = found else { return .None }
-        .Some(aorta.User { id: account.id.clone(), roles: if account.role == ADMIN { [ADMIN, USER] } else { [account.role.clone()] } })
+        let .Some(user) = found else { return .None }
+        // A token stops working when its owner's role changes.
+        if user.role.text() != claims.role { return .None }
+        .Some(aorta.User { id: user.id.text(), roles: match user.role { .Admin => [ADMIN, USER], .User => [USER] } })
     }
 }

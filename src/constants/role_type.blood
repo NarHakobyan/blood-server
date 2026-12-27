@@ -1,5 +1,17 @@
 namespace app
 
-/// Users with this role may do everything a `USER` may, and more.
+/// What a user may do.
+@derive(aorta.orm.Column, Copy, Eq, Show)
+pub enum RoleType {
+    @aorta.orm.Column(name: "USER")
+    User,
+    /// May do everything a `User` may, and more.
+    @aorta.orm.Column(name: "ADMIN")
+    Admin,
+}
+
+/// The roles as access rules and clients spell them.
 pub const ADMIN: str = "ADMIN"
 pub const USER: str = "USER"
+
+pub fn RoleType.text(r: RoleType) -> str { match r { .User => USER, .Admin => ADMIN } }

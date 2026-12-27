@@ -1,4 +1,17 @@
 namespace app
 
+/// A language of the application.
+@derive(aorta.orm.Column, Copy, Eq, Show)
+pub enum LanguageCode {
+    @aorta.orm.Column(name: "en_US")
+    EnUs,
+    @aorta.orm.Column(name: "ru_RU")
+    RuRu,
+}
+
 /// The languages with a folder in `src/i18n`.
 pub const LANGUAGES: [str; 2] = ["en_US", "ru_RU"]
+
+pub fn LanguageCode.text(l: LanguageCode) -> str { match l { .EnUs => "en_US", .RuRu => "ru_RU" } }
+
+pub fn LanguageCode.parse(text: str) -> Option<LanguageCode> { match text { "en_US" => .Some(.EnUs), "ru_RU" => .Some(.RuRu), _ => .None } }

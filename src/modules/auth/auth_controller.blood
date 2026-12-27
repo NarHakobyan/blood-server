@@ -26,9 +26,9 @@ pub service AuthV1 {
 
 pub layer Auth.Live(keys: TokenKeys): Auth needs { sql.Db, aorta.Refusals, Images, std.Log, std.sys.Random, std.sys.Clock } {
     fn login(login: Login) -> SignedIn fails { aorta.Refused } {
-        let account = validate_user(login)?
-        let token = keys.issue(account, unix_now()) catch { _ => fail aorta.refuse(500, "error.internal") }
-        SignedIn { user: account.view(), access_token: token }
+        let user = validate_user(login)?
+        let token = keys.issue(user, unix_now()) catch { _ => fail aorta.refuse(500, "error.internal") }
+        SignedIn { user: user.view(), access_token: token }
     }
 
     fn register(req: http.Request) -> UserView fails { aorta.Refused } {
@@ -36,25 +36,25 @@ pub layer Auth.Live(keys: TokenKeys): Auth needs { sql.Db, aorta.Refusals, Image
         let registration = form.value
         let avatar: Option<str> = match form.files.find({ f => f.field == "avatar" }) { .Some(file) => .Some(Images.store(file)?), .None => .None }
         let password = hash_password(registration.password) catch { _ => fail aorta.refuse(500, "error.internal") }
-        let user = NewUser {
-            first_name: registration.first_name.clone(),
-            last_name: registration.last_name.clone(),
-            email: registration.email.clone(),
-            password,
+        let user = UserEntity.New {
+            first_name: .Some(registration.first_name.clone()),
+            last_name: .Some(registration.last_name.clone()),
+            email: .Some(registration.email.clone()),
+            password: .Some(password),
             phone: match registration.phone { .Some(phone) => .Some(phone.clone()), .None => .None },
             avatar,
         }
-        let account = register_user(user) catch {
+        let made = register_user(user) catch {
             sql.Error.UniqueViolation => fail aorta.refuse(409, "error.unique.email")
             std.os.Errno { .. } => fail aorta.refuse(500, "error.internal")
             e => fail database_failed(e)
         }
-        let view = account.view()
+        let view = made.view()
         view.is_active = .Some(true)
         view
     }
 }
 
 pub layer AuthV1.Live: AuthV1 needs { sql.Db, aorta.CurrentUser, aorta.Refusals, std.Log } {
-    fn me() -> UserView fails { aorta.Refused } { current_account()?.view() }
+    fn me() -> UserView fails { aorta.Refused } { current_user()?.view() }
 }
