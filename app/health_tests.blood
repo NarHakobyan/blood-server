@@ -1,0 +1,16 @@
+namespace app
+
+test "health answers ok" {
+    provide { AppModule, http.Call.Loopback } {
+        let api = Health.Http.Client { base: "http://local" }
+        assert api.check()? == Health.Status { status: "ok" }
+    }
+}
+
+test "health lives at /health" {
+    provide { AppModule } {
+        let res = http.call_req(http.TestReq.get("/health"))
+        assert res.status == 200
+        assert res.body_text()? == r#"{"status":"ok"}"#
+    }
+}

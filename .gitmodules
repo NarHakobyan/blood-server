@@ -1,0 +1,3 @@
+[submodule "aorta"]
+	path = aorta
+	url = https://github.com/NarHakobyan/aorta.git

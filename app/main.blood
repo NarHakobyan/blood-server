@@ -1,0 +1,10 @@
+namespace app
+
+pub bundle AppModule = { Health.Live, Health.Http.App }
+
+pub fn main() fails { std.sys.IoError, http.RouteConflict } {
+    provide { std.sys.Host, AppModule } {
+        std.sys.Stdio.eprintln("http://localhost:8080/health")
+        aorta.serve(8080)?
+    }
+}
