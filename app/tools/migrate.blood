@@ -1,6 +1,6 @@
 namespace app.tools.migrate
 
-/// `blood run app.tools.migrate -- run|show|revert`: brings the database up to date, lists what has
+/// `blood run app.tools.migrate.main -- run|show|revert`: brings the database up to date, lists what has
 /// run, or undoes the newest step.
 pub fn main() -> u8 {
     provide { std.sys.Host } {

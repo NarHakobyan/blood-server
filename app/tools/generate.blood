@@ -1,0 +1,187 @@
+namespace app.tools.generate
+
+// The file a new resource starts from. NAME is `Book`, PLURAL is `Books`, FOLDER is `books`, and SINGLE is `book`.
+priv const RESOURCE: str = r###"namespace app
+
+@derive(aorta.Input)
+pub struct NAMEDraft { pub name: str }
+
+/// A row of `FOLDER`, and how the API shows it.
+@derive(sql.Row, aorta.Output, Eq, Show)
+@aorta.Output(rename_all: "camelCase")
+pub struct NAMEView { pub id: str, pub created_at: str, pub updated_at: str, pub name: str }
+
+@derive(aorta.Output, Eq, Show)
+pub struct NAMEPage { pub data: Vec<NAMEView>, pub meta: PageMeta }
+
+@derive(http.Api, aorta.Guarded)
+pub service PLURAL {
+    /// Creates one.
+    @http.post(path: "/", status: 201)
+    @http.body(draft)
+    @aorta.roles(any: "USER")
+    fn create(draft: NAMEDraft) -> NAMEView fails { aorta.Refused }
+
+    /// Lists them in pages.
+    @http.get(path: "/")
+    @http.query_struct(options)
+    @aorta.roles(any: "USER")
+    fn list(options: PageOptions) -> NAMEPage fails { aorta.Refused }
+
+    /// Shows one.
+    @http.get(path: "/{id}")
+    @aorta.roles(any: "USER")
+    fn one(id: aorta.Id) -> NAMEView fails { aorta.Refused }
+
+    /// Replaces one.
+    @http.put(path: "/{id}")
+    @http.body(draft)
+    @aorta.roles(any: "ADMIN")
+    fn update(id: aorta.Id, draft: NAMEDraft) -> NAMEView fails { aorta.Refused }
+
+    /// Deletes one.
+    @http.delete(path: "/{id}")
+    @aorta.roles(any: "ADMIN")
+    fn remove(id: aorta.Id) fails { aorta.Refused }
+}
+
+pub layer PLURAL.Live: PLURAL needs { sql.Db, aorta.Refusals, std.Log, std.sys.Random, std.sys.Clock } {
+    fn create(draft: NAMEDraft) -> NAMEView fails { aorta.Refused } {
+        let id = aorta.Id.new() catch { std.os.Errno { .. } => fail aorta.refuse(500, "error.internal") }
+        sql"INSERT INTO FOLDER (id, name) VALUES (${id.text()}::uuid, ${draft.name}) RETURNING ${FOLDER_columns()}".returning_one<NAMEView>() catch { e => fail database_failed(e) }
+    }
+
+    fn list(options: PageOptions) -> NAMEPage fails { aorta.Refused } {
+        try {
+            let count = sql"SELECT count(*) FROM FOLDER".scalar<i64>()?
+            let rows = sql"SELECT ${FOLDER_columns()} FROM FOLDER ORDER BY FOLDER.created_at ${options.direction()}, FOLDER.id ${options.window()}".query_as<NAMEView>()?
+            NAMEPage { data: rows, meta: PageMeta.of(options, count) }
+        } catch { e => fail database_failed(e) }
+    }
+
+    fn one(id: aorta.Id) -> NAMEView fails { aorta.Refused } {
+        let found = sql"SELECT ${FOLDER_columns()} FROM FOLDER WHERE id = ${id.text()}::uuid".query_opt<NAMEView>() catch { e => fail database_failed(e) }
+        found ?? fail aorta.refuse(404, "error.SINGLENotFound")
+    }
+
+    fn update(id: aorta.Id, draft: NAMEDraft) -> NAMEView fails { aorta.Refused } {
+        let changed = sql"UPDATE FOLDER SET name = ${draft.name}, updated_at = now() WHERE id = ${id.text()}::uuid RETURNING ${FOLDER_columns()}".returning_opt<NAMEView>() catch { e => fail database_failed(e) }
+        changed ?? fail aorta.refuse(404, "error.SINGLENotFound")
+    }
+
+    fn remove(id: aorta.Id) fails { aorta.Refused } {
+        let gone = sql"DELETE FROM FOLDER WHERE id = ${id.text()}::uuid".exec() catch { e => fail database_failed(e) }
+        if gone == 0 { fail aorta.refuse(404, "error.SINGLENotFound") }
+    }
+}
+
+pub bundle PLURALModule = { PLURAL.Live }
+
+priv fn FOLDER_columns() -> sql.Query { sql"id::text AS id, ${iso("created_at")} AS created_at, ${iso("updated_at")} AS updated_at, name" }
+"###
+
+priv const TESTS: str = r###"namespace app
+
+test "FOLDER are created, listed, changed and deleted by those who may" {
+    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+        let keys = TokenKeys.from(test_settings())?
+        let texts = test_texts()?
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
+            let ada = register("ada@example.com")?
+            let user = token_for("ada@example.com")?
+            let made = aorta.call(http.TestReq.post("/FOLDER").bearer(user).body_json(r#"{"name":"first"}"#))?
+            assert made.status == 201
+            let id = made.json<NAMEView>()?.id
+            assert aorta.call(http.TestReq.get("/FOLDER").bearer(user))?.json<NAMEPage>()?.meta.item_count == 1
+            assert aorta.call(http.TestReq.get("/FOLDER/$id"))?.status == 401
+            assert aorta.call(http.TestReq.delete("/FOLDER/$id").bearer(user))?.status == 403
+            provide { sql.pg.Pooled(db.pool) } { let _ = sql"UPDATE users SET role = 'ADMIN' WHERE id = $ada::uuid".exec()? }
+            let admin = token_for("ada@example.com")?
+            assert aorta.call(http.TestReq.put("/FOLDER/$id").bearer(admin).body_json(r#"{"name":"second"}"#))?.json<NAMEView>()?.name == "second"
+            assert aorta.call(http.TestReq.delete("/FOLDER/$id").bearer(admin))?.status == 204
+            assert aorta.call(http.TestReq.get("/FOLDER/$id").bearer(admin))?.status == 404
+        }
+    }
+}
+"###
+
+priv const NEXT: str = r###"Wrote app/FOLDER/FOLDER.blood and app/FOLDER/FOLDER_tests.blood. Four things are left:
+
+1. app/root.blood, in `service Root`:
+
+    @http.mount(path: "/FOLDER")
+    @aorta.mounted(rules: PLURAL.access_rules)
+    fn FOLDER(mut r: http.At<PLURAL.Http.Routes>) -> http.Response
+
+2. app/root.blood, in `Root.Live` (add PLURAL to its `needs`) and in `AppModule` (add PLURALModule):
+
+    fn FOLDER(mut r: http.At<PLURAL.Http.Routes>) -> http.Response { PLURAL.Http.handle(mut r) }
+
+3. app/docs/docs.blood, in `api_document`:
+
+        .with<NAMEDraft>()
+        .with<NAMEPage>()
+
+4. app/database/migrations.blood, as the last step of `schema`:
+
+        Step {
+            version: VERSION
+            name: "create_FOLDER"
+            up: """
+                CREATE TABLE FOLDER (
+                    id uuid PRIMARY KEY,
+                    created_at timestamptz NOT NULL DEFAULT now(),
+                    updated_at timestamptz NOT NULL DEFAULT now(),
+                    name text NOT NULL
+                );
+                """
+            down: "DROP TABLE FOLDER;"
+        }
+
+Then run: sh scripts/test.sh
+"###
+
+/// `blood run app.tools.generate.main -- Book books`: writes a controller, its database code and its
+/// tests for a new kind of thing, and says where to plug it in.
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 2 || !is_name(args[0], true) || !is_name(args[1], false) {
+            std.sys.Stdio.eprintln("Give one name like Book and one folder like books: blood run app.tools.generate.main -- Book books")
+            return 2
+        }
+        let folder = args[1].clone()
+        let path = "app/$folder/$folder.blood"
+        if std.sys.Fs.exists(path) ?? true {
+            std.sys.Stdio.eprintln("$path is already there.")
+            return 1
+        }
+        try {
+            std.sys.Fs.make_dir_all("app/$folder")?
+            std.sys.write_text(path, filled(RESOURCE, args[0], folder))?
+            std.sys.write_text("app/$folder/${folder}_tests.blood", filled(TESTS, args[0], folder))?
+            std.sys.Stdio.eprintln(filled(NEXT, args[0], folder))
+            0
+        } catch { std.sys.IoError { .. } => { std.sys.Stdio.eprintln("The files can't be written."); 1 } }
+    }
+}
+
+/// Letters and digits only, starting with a capital for a type and in lower case for a folder.
+priv fn is_name(text: str, capital: bool) -> bool {
+    if text == "" { return false }
+    let first = text.byte(0)
+    if capital && (first < 'A' || first > 'Z') { return false }
+    for b in std.bytes.of_str(text) {
+        let small = (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+        if !small && !(capital && b >= 'A' && b <= 'Z') { return false }
+    }
+    capital || (first >= 'a' && first <= 'z')
+}
+
+priv fn filled(template: str, name: str, folder: str) -> str {
+    let plural = "${std.text.upper(folder[0..1])}${folder[1..folder.len()]}"
+    let version = app.schema().len() + 1
+    template.replace("NAME", name).replace("PLURAL", plural).replace("FOLDER", folder).replace("SINGLE", "${std.text.lower(name[0..1])}${name[1..name.len()]}").replace("VERSION", "$version")
+}

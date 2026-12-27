@@ -9,7 +9,7 @@ priv fn stop(why: str) -> u8 needs { std.sys.Stdio } {
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks, std.Log.Null, log.Stderr(log.Stderr.Config {}) } {
         let settings = aorta.config.load<Settings>("app.toml") catch { e => return stop("Fix these settings:\n$e") }
-        let keys = TokenKeys.from(settings) catch { BadTokenKey {} => return stop("JWT_PRIVATE_KEY must be 32 random bytes in Base64. `blood run app.tools.new_key` makes one.") }
+        let keys = TokenKeys.from(settings) catch { BadTokenKey {} => return stop("JWT_PRIVATE_KEY must be 32 random bytes in Base64. `blood run app.tools.new_key.main` makes one.") }
         if settings.throttler_limit == 0 || settings.throttler_ttl.count == 0 { return stop("THROTTLER_TTL and THROTTLER_LIMIT must be above zero.") }
         let texts = Texts.load("app/i18n", settings.fallback_language) catch {
             BadTranslation { path } => return stop("$path isn't a JSON file of texts.")

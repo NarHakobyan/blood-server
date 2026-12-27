@@ -6,7 +6,7 @@ pub struct TokenKeys { priv signing: jwt.SigningKey, priv verifying: jwt.Verifyi
 @derive(Copy, Eq, Show)
 pub struct BadTokenKey {}
 
-/// Reads the private key from the settings: 32 random bytes in Base64, as `app.tools.new_key` prints.
+/// Reads the private key from the settings: 32 random bytes in Base64, as `blood run app.tools.new_key.main` prints.
 pub fn TokenKeys.from(settings: Settings) -> TokenKeys fails { BadTokenKey } {
     let seed = std.enc.base64_decode_vec(std.bytes.of_str(settings.jwt_private_key.expose()), .Standard) catch { std.Malformed { .. } => fail BadTokenKey {} }
     let signing = jwt.SigningKey.ed25519_seed(seed) catch { _ => fail BadTokenKey {} }

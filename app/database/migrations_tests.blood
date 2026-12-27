@@ -1,18 +1,20 @@
 namespace app
 
 test "migrations can be undone one by one and run again" {
-    provide { std.sys.Host, std.Log.Null } {
+    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
         provide { sql.pg.Pooled(db.pool) } {
-            assert applied()? == [1, 2, 3]
+            let steps = schema()
+            assert applied()? == [s.version for s in steps]
             assert migrate()? == 0
-            assert revert()? == .Some("add_posts")
-            assert applied()? == [1, 2]
-            assert revert()? == .Some("add_user_settings")
-            assert revert()? == .Some("create_users")
+            for i in 0..steps.len() {
+                let step = steps[steps.len() - 1 - i]
+                assert revert()? == .Some(step.name.clone())
+                assert applied()?.len() == step.version.to_u64() - 1
+            }
             assert revert()? is .None
-            assert migrate()? == 3
+            assert migrate()? == steps.len()
         }
     }
 }
