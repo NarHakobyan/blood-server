@@ -1,21 +1,49 @@
 # Where everything from the NestJS boilerplate went
 
-This application is a port of [awesome-nest-boilerplate](https://github.com/NarHakobyan/awesome-nest-boilerplate) at commit `28bc9bb`. Each row is something that repository does, where it lives now, and what proves that it works. Tests are named by file; `aorta/` is the framework.
+This application is a port of [awesome-nest-boilerplate](https://github.com/NarHakobyan/awesome-nest-boilerplate) at commit `8686be8`. Each row is something that repository does, where it lives now, and what proves that it works. Tests are named by file; `aorta/` is the framework.
 
-We also ran both servers and sent them the same requests. Users, posts and pages have the same fields in both. The main differences in what clients receive are listed at the end.
+We also ran both servers and sent them the same requests, with the original at commit `28bc9bb`. Users, posts and pages have the same fields in both. The main differences in what clients receive are listed at the end.
+
+## Files
+
+`src/` has the same folders and file names as the original. `post.controller.ts` is `post.controller.blood`, and `auth.controller.spec.ts` is `auth.controller_spec.blood`, because Blood recognises tests by the ending `_spec`. These files are somewhere else, or have no equivalent:
+
+| Original | Now |
+|---|---|
+| `src/decorators/`, `src/guards/`, `src/interceptors/`, `src/validators/`, `src/providers/` | In the framework, `aorta` |
+| `src/filters/bad-request.filter.ts`, `src/modules/auth/public.strategy.ts` | In the framework, `aorta` |
+| `src/filters/constraint-errors.ts` | Handled where a user is registered, in `src/modules/auth/auth.controller.blood` |
+| `src/common/abstract-client.service.ts`, `src/exceptions/page-type.exception.ts` | `aorta.nats` |
+| `src/entity-subscribers/user-subscriber.ts` | `hash_password` in `src/common/utils.blood`, called when registering |
+| `src/shared/services/generator.service.ts` | `aorta.Id` |
+| `src/database/migrations/` | The same folder, with short numbers instead of timestamps. `src/database/migrations.blood` runs them |
+| `src/modules/post/commands/`, `src/modules/user/commands/` | `post.commands.blood` and `user.commands.blood` in the same folders: a command and its handler are one function |
+| `src/modules/post/queries/` | `post.queries.blood` in the same folder |
+| `src/common/dto/page.dto.ts` | `UserPage` and `PostPage`, beside `UserView` and `PostView` |
+| `src/modules/post/dtos/post-page-options.dto.ts`, `src/modules/user/dtos/users-page-options.dto.ts` | Both only extended `src/common/dto/page-options.dto.blood`, which is used directly |
+| `src/modules/post/dtos/update-post.dto.ts` | `create-post.dto.blood`: an update replaces all texts |
+| `src/common/dto/page-options.dto.spec.ts` | `src/modules/user/user.controller_spec.blood` |
+| `src/common/request-validation.spec.ts` | Not needed: a type without rules can't be a request body |
+| `src/modules/health-checker/health-checker.module.ts`, `src/shared/shared.module.ts` | `src/app.module.blood`, because these parts are made with settings |
+| `src/modules/user/user-settings.entity.ts` | No code reads this table. `user.commands.blood` writes it |
+| `src/common/abstract.entity.ts`, `src/common/dto/abstract.dto.ts`, `src/common/dto/base.dto.ts` | No base classes in Blood: each struct lists its fields |
+| `src/interfaces/`, `src/types.ts`, `src/boilerplate.polyfill.ts`, `src/metadata.ts`, `src/snake-naming.strategy.ts`, `src/test.ts` | Only needed by TypeScript or TypeORM |
+| `test/` | The `_spec.blood` files send real requests to the whole application |
+
+Only here: `src/tools/` has the command-line programs, and `src/test-support_spec.blood` has what tests share.
 
 ## Routes
 
 | Original | Now | Proof |
 |---|---|---|
-| `POST /auth/register`, JSON or a form with an `avatar` | `src/auth/auth.blood` | `auth_tests`, `images_tests` |
-| `POST /auth/login` | `src/auth/auth.blood` | `auth_tests` |
-| `GET /v1/auth/me` | `src/auth/auth.blood` | `auth_tests` |
-| `GET /users`, `GET /users/:id` | `src/users/users.blood` | `users_tests` |
-| `GET /users/admin` | `src/users/users.blood` | `users_tests` |
-| `POST`, `GET`, `PUT` and `DELETE` on `/posts`. Changing a post takes its author or an admin | `src/posts/posts.blood` | `posts_tests` |
-| `GET /health` | `src/health/health.blood` | `health_tests` |
-| `GET /documentation` and `/documentation-json` | `src/docs/docs.blood` | `docs_tests` |
+| `POST /auth/register`, JSON or a form with an `avatar` | `src/modules/auth/auth.controller.blood` | `auth.controller_spec`, `aws-s3.service_spec` |
+| `POST /auth/login` | `src/modules/auth/auth.controller.blood` | `auth.controller_spec` |
+| `GET /v1/auth/me` | `src/modules/auth/auth.controller.blood` | `auth.controller_spec` |
+| `GET /users`, `GET /users/:id` | `src/modules/user/user.controller.blood` | `user.controller_spec` |
+| `GET /users/admin` | `src/modules/user/user.controller.blood` | `user.controller_spec` |
+| `POST`, `GET`, `PUT` and `DELETE` on `/posts`. Changing a post takes its author or an admin | `src/modules/post/post.controller.blood` | `post.controller_spec` |
+| `GET /health` | `src/modules/health-checker/health-checker.controller.blood` | `health-checker.controller_spec` |
+| `GET /documentation` and `/documentation-json` | `src/setup-swagger.blood` | `setup-swagger_spec` |
 
 ## Server
 
@@ -27,9 +55,9 @@ We also ran both servers and sent them the same requests. Users, posts and pages
 | `morgan` | The access log in `aorta/app.blood`, without query strings | `aorta/access_log_tests` |
 | `trust proxy` | `BEHIND_PROXY`, off by default | `aorta/rate_limit_tests` |
 | `@nestjs/throttler` | `aorta.RateLimiter` | `aorta/rate_limit_tests` |
-| Route versions (`@Version`) | A mount at `/v1` in `src/root.blood` | `auth_tests` |
+| Route versions (`@Version`) | A mount at `/v1` in `src/app.module.blood` | `auth.controller_spec` |
 | Shutdown hooks | `aorta.serve` finishes open requests | Tried by hand |
-| `ConfigModule`, `ApiConfigService` | `src/settings.blood`, `aorta.config` | `aorta/config_tests` |
+| `ConfigModule`, `ApiConfigService` | `src/shared/services/api-config.service.blood`, `aorta.config` | `aorta/config_tests` |
 | Request context (`nestjs-cls`) | `aorta.RequestScope` | `aorta/scope_tests` |
 
 ## Requests and responses
@@ -44,9 +72,9 @@ We also ran both servers and sent them the same requests. Users, posts and pages
 | `ToBoolean`, `ToInt`, `ToArray` | Query parameters are read as the field's type | `aorta/input_tests` |
 | `SameAs`, `Exists`, `Unique` | `aorta.refuse_field` in the handler, which can look at anything | `aorta/scope_tests` |
 | DTO classes and `toDto` | `@derive(aorta.Output)` | `aorta/docs_tests` |
-| `PageOptionsDto`, `PageDto`, `PageMetaDto`, `paginate`, `searchByString` | `src/common/page.blood` | `users_tests` |
-| Exception filters and error codes such as `error.userNotFound` | `aorta.refuse` | `aorta/scope_tests` |
-| Constraint names to `error.unique.email` | `src/auth/auth.blood` | `auth_tests` |
+| `PageOptionsDto`, `PageDto`, `PageMetaDto`, `paginate`, `searchByString` | `src/common/dto/`, `src/modules/user/user.service.blood` | `user.controller_spec` |
+| Exception filters and error codes such as `error.userNotFound` | `aorta.refuse`, `src/exceptions/` | `aorta/scope_tests` |
+| Constraint names to `error.unique.email` | `src/modules/auth/auth.controller.blood` | `auth.controller_spec` |
 | File uploads (`@ApiFile`) | `aorta.read_form` | `aorta/form_tests` |
 | Swagger decorators | Derived from the types, access rules and comments | `aorta/docs_tests` |
 
@@ -54,16 +82,16 @@ We also ran both servers and sent them the same requests. Users, posts and pages
 
 | Original | Now | Proof |
 |---|---|---|
-| JWT with a key pair | `src/auth/tokens.blood`, [with EdDSA](adr/0002-sign-tokens-with-eddsa.md) | `auth_tests` |
-| Password hashing on save | `src/auth/passwords.blood`, with Argon2id | `auth_tests` |
+| JWT with a key pair | `src/modules/auth/auth.service.blood` and `jwt.strategy.blood`, [with EdDSA](adr/0002-sign-tokens-with-eddsa.md) | `auth.controller_spec` |
+| Password hashing on save | `src/common/utils.blood`, with Argon2id | `auth.controller_spec` |
 | `@Auth`, `RolesGuard`, `@PublicRoute` | `@aorta.roles`, `@aorta.signed_in`, `@aorta.public`; a route without one doesn't compile | `aorta/guard_tests`, `aorta/refusals` |
 | `@AuthUser` | `aorta.CurrentUser` | `aorta/guard_tests` |
-| Commands and queries (`@nestjs/cqrs`) | `UserCommands`, `PostCommands` and `PostQueries`: services, without a bus | `posts_tests` |
-| `nestjs-i18n`, `TranslationService` | `src/i18n` | `users_tests` |
+| Commands and queries (`@nestjs/cqrs`) | `UserCommands`, `PostCommands` and `PostQueries`: services, without a bus | `post.controller_spec` |
+| `nestjs-i18n`, `TranslationService` | `src/shared/services/translation.service.blood`, `src/i18n/` | `user.controller_spec` |
 | Choosing a language from headers or `?lang` | `aorta.CurrentLanguage` | `aorta/scope_tests` |
-| A text in every language (`@TranslationsField`) | `src/posts/posts.blood` | `posts_tests` |
-| Translated entities | `src/posts/posts.blood` | `posts_tests` |
-| `AwsS3Service`, `ValidatorService` | `src/images/images.blood`, `aorta.s3` | `images_tests`, `aorta/s3_tests` with Amazon's own examples |
+| A text in every language (`@TranslationsField`) | `src/modules/post/post.service.blood` | `post.controller_spec` |
+| Translated entities | `src/modules/post/post-translation.entity.blood` | `post.controller_spec` |
+| `AwsS3Service`, `ValidatorService` | `src/shared/services/aws-s3.service.blood` and `validator.service.blood`, `aorta.s3` | `aws-s3.service_spec`, `aorta/s3_tests` with Amazon's own examples |
 | S3 URL helpers | `Bucket.public_url` and `Bucket.key_of` | `aorta/s3_tests` |
 | Ids, codes and passwords (`GeneratorProvider`) | `aorta.Id`, `aorta.verification_code`, `random_password`, `random_text` | `aorta/random_tests` |
 
@@ -72,9 +100,9 @@ We also ran both servers and sent them the same requests. Users, posts and pages
 | Original | Now | Proof |
 |---|---|---|
 | PostgreSQL through TypeORM | Blood's `sql` and `sql.pg`, with queries written as SQL | Every test in `src/` |
-| Entities with ids and timestamps | `Account` and `PostRow` | `users_tests`, `posts_tests` |
-| `@Transactional` | `sql.tx_write` | `auth_tests` |
-| Migrations on start; run, revert and show | `src/database/migrations.blood`, `app.tools.migrate` | `migrations_tests` |
+| Entities with ids and timestamps | `Account` and `PostRow` | `user.controller_spec`, `post.controller_spec` |
+| `@Transactional` | `sql.tx_write` | `auth.controller_spec` |
+| Migrations on start; run, revert and show | `src/database/migrations.blood`, `app.tools.migrate` | `migrations_spec` |
 | Query logging | `ENABLE_ORM_LOGS` | Tried by hand |
 | Asking other services through NATS | `aorta.nats` | `aorta/nats_tests`, and tried against a real server |
 

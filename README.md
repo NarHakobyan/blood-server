@@ -35,28 +35,39 @@ To run everything in containers instead, use `docker compose up`. If you cloned 
 |---|---|
 | `sh scripts/test.sh` | Runs all tests against a throwaway PostgreSQL in Docker |
 | `blood check && blood lint` | Checks types and style |
-| `blood run app.tools.generate.main -- Book books` | Writes a new resource with its tests, and says where to plug it in |
+| `blood run app.tools.generate.main -- Book books` | Writes a new module with its migration and tests, and says where to plug it in |
 | `blood run app.tools.migrate.main -- show` | Lists migrations; `run` and `revert` apply and undo them |
 | `git config core.hooksPath .githooks` | Checks code and commit messages before each commit |
 | `sh scripts/release.sh 1.2.3` | Makes a release commit and tag |
 
 ## Find your way
 
+`src/` is laid out like [awesome-nest-boilerplate](https://github.com/NarHakobyan/awesome-nest-boilerplate), with the same folders and file names:
+
 ```
 src/
-├── main.blood        starts the server
-├── settings.blood    every setting; .env.example explains them
-├── root.blood        where each controller is mounted, and what a request is given
-├── auth/             sign-up, sign-in, passwords and tokens
-├── users/  posts/    controllers with their database code
-├── images/           uploads to S3
-├── health/  docs/    health checks and API documentation
-├── i18n/             texts in each language
-├── database/         migrations
-└── tools/            command-line programs
+├── main.blood                starts the server
+├── app.module.blood          where each controller is mounted, and what a request is given
+├── setup-swagger.blood       API documentation
+├── common/                   paging, hashing and other shared code
+│   └── dto/
+├── constants/                roles, languages, order
+├── database/
+│   └── migrations/           one file for each step
+├── exceptions/  filters/     errors, and what clients are told about database errors
+├── i18n/                     texts in each language
+├── modules/
+│   ├── auth/                 controller, service, JWT strategy, dto/
+│   ├── health-checker/       controller, health-indicators/
+│   ├── post/                 controller, service, entities, commands/, queries/, dtos/, exceptions/
+│   └── user/                 controller, service, entity, commands/, dtos/
+├── shared/services/          settings, translations, uploads to S3
+└── tools/                    command-line programs
 ```
 
-Tests sit next to the code they test, in `*_tests.blood`.
+Decorators, guards, interceptors and validators are the framework's job, so they're in `aorta/`. [This list](docs/from-nest.md#files) covers every other file that moved.
+
+Tests sit next to the code they test, in `*_spec.blood`.
 
 ## Work on the framework
 

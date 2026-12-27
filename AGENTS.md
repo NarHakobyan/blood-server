@@ -4,4 +4,5 @@ Run `blood check` after edits, and `sh scripts/test.sh` for the tests: they need
 
 `aorta/` is a git submodule with its own repository. Commit and push there first, then commit the new submodule pointer here.
 Use the words in `aorta/GLOSSARY.md`. Read `docs/adr/` and `aorta/docs/adr/` before changing the design.
-Never change a migration that has run anywhere. Add a new one to `src/database/migrations.blood`.
+`src/` keeps the folders and file names of awesome-nest-boilerplate, such as `post.controller.blood`, even where `blood guide naming` advises snake_case. `docs/from-nest.md` says which files differ and why.
+Never change a migration that has run anywhere. Add a new file to `src/database/migrations/` and list it in `src/database/migrations.blood`.
