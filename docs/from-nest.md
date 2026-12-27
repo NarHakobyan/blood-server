@@ -8,14 +8,14 @@ We also ran both servers and sent them the same requests. Users, posts and pages
 
 | Original | Now | Proof |
 |---|---|---|
-| `POST /auth/register`, JSON or a form with an `avatar` | `app/auth/auth.blood` | `auth_tests`, `images_tests` |
-| `POST /auth/login` | `app/auth/auth.blood` | `auth_tests` |
-| `GET /v1/auth/me` | `app/auth/auth.blood` | `auth_tests` |
-| `GET /users`, `GET /users/:id` | `app/users/users.blood` | `users_tests` |
-| `GET /users/admin` | `app/users/users.blood` | `users_tests` |
-| `POST`, `GET`, `PUT` and `DELETE` on `/posts`. Changing a post takes its author or an admin | `app/posts/posts.blood` | `posts_tests` |
-| `GET /health` | `app/health/health.blood` | `health_tests` |
-| `GET /documentation` and `/documentation-json` | `app/docs/docs.blood` | `docs_tests` |
+| `POST /auth/register`, JSON or a form with an `avatar` | `src/auth/auth.blood` | `auth_tests`, `images_tests` |
+| `POST /auth/login` | `src/auth/auth.blood` | `auth_tests` |
+| `GET /v1/auth/me` | `src/auth/auth.blood` | `auth_tests` |
+| `GET /users`, `GET /users/:id` | `src/users/users.blood` | `users_tests` |
+| `GET /users/admin` | `src/users/users.blood` | `users_tests` |
+| `POST`, `GET`, `PUT` and `DELETE` on `/posts`. Changing a post takes its author or an admin | `src/posts/posts.blood` | `posts_tests` |
+| `GET /health` | `src/health/health.blood` | `health_tests` |
+| `GET /documentation` and `/documentation-json` | `src/docs/docs.blood` | `docs_tests` |
 
 ## Server
 
@@ -27,9 +27,9 @@ We also ran both servers and sent them the same requests. Users, posts and pages
 | `morgan` | The access log in `aorta/app.blood`, without query strings | `aorta/access_log_tests` |
 | `trust proxy` | `BEHIND_PROXY`, off by default | `aorta/rate_limit_tests` |
 | `@nestjs/throttler` | `aorta.RateLimiter` | `aorta/rate_limit_tests` |
-| Route versions (`@Version`) | A mount at `/v1` in `app/root.blood` | `auth_tests` |
+| Route versions (`@Version`) | A mount at `/v1` in `src/root.blood` | `auth_tests` |
 | Shutdown hooks | `aorta.serve` finishes open requests | Tried by hand |
-| `ConfigModule`, `ApiConfigService` | `app/settings.blood`, `aorta.config` | `aorta/config_tests` |
+| `ConfigModule`, `ApiConfigService` | `src/settings.blood`, `aorta.config` | `aorta/config_tests` |
 | Request context (`nestjs-cls`) | `aorta.RequestScope` | `aorta/scope_tests` |
 
 ## Requests and responses
@@ -44,9 +44,9 @@ We also ran both servers and sent them the same requests. Users, posts and pages
 | `ToBoolean`, `ToInt`, `ToArray` | Query parameters are read as the field's type | `aorta/input_tests` |
 | `SameAs`, `Exists`, `Unique` | `aorta.refuse_field` in the handler, which can look at anything | `aorta/scope_tests` |
 | DTO classes and `toDto` | `@derive(aorta.Output)` | `aorta/docs_tests` |
-| `PageOptionsDto`, `PageDto`, `PageMetaDto`, `paginate`, `searchByString` | `app/common/page.blood` | `users_tests` |
+| `PageOptionsDto`, `PageDto`, `PageMetaDto`, `paginate`, `searchByString` | `src/common/page.blood` | `users_tests` |
 | Exception filters and error codes such as `error.userNotFound` | `aorta.refuse` | `aorta/scope_tests` |
-| Constraint names to `error.unique.email` | `app/auth/auth.blood` | `auth_tests` |
+| Constraint names to `error.unique.email` | `src/auth/auth.blood` | `auth_tests` |
 | File uploads (`@ApiFile`) | `aorta.read_form` | `aorta/form_tests` |
 | Swagger decorators | Derived from the types, access rules and comments | `aorta/docs_tests` |
 
@@ -54,16 +54,16 @@ We also ran both servers and sent them the same requests. Users, posts and pages
 
 | Original | Now | Proof |
 |---|---|---|
-| JWT with a key pair | `app/auth/tokens.blood`, [with EdDSA](adr/0002-sign-tokens-with-eddsa.md) | `auth_tests` |
-| Password hashing on save | `app/auth/passwords.blood`, with Argon2id | `auth_tests` |
+| JWT with a key pair | `src/auth/tokens.blood`, [with EdDSA](adr/0002-sign-tokens-with-eddsa.md) | `auth_tests` |
+| Password hashing on save | `src/auth/passwords.blood`, with Argon2id | `auth_tests` |
 | `@Auth`, `RolesGuard`, `@PublicRoute` | `@aorta.roles`, `@aorta.signed_in`, `@aorta.public`; a route without one doesn't compile | `aorta/guard_tests`, `aorta/refusals` |
 | `@AuthUser` | `aorta.CurrentUser` | `aorta/guard_tests` |
 | Commands and queries (`@nestjs/cqrs`) | `UserCommands`, `PostCommands` and `PostQueries`: services, without a bus | `posts_tests` |
-| `nestjs-i18n`, `TranslationService` | `app/i18n` | `users_tests` |
+| `nestjs-i18n`, `TranslationService` | `src/i18n` | `users_tests` |
 | Choosing a language from headers or `?lang` | `aorta.CurrentLanguage` | `aorta/scope_tests` |
-| A text in every language (`@TranslationsField`) | `app/posts/posts.blood` | `posts_tests` |
-| Translated entities | `app/posts/posts.blood` | `posts_tests` |
-| `AwsS3Service`, `ValidatorService` | `app/images/images.blood`, `aorta.s3` | `images_tests`, `aorta/s3_tests` with Amazon's own examples |
+| A text in every language (`@TranslationsField`) | `src/posts/posts.blood` | `posts_tests` |
+| Translated entities | `src/posts/posts.blood` | `posts_tests` |
+| `AwsS3Service`, `ValidatorService` | `src/images/images.blood`, `aorta.s3` | `images_tests`, `aorta/s3_tests` with Amazon's own examples |
 | S3 URL helpers | `Bucket.public_url` and `Bucket.key_of` | `aorta/s3_tests` |
 | Ids, codes and passwords (`GeneratorProvider`) | `aorta.Id`, `aorta.verification_code`, `random_password`, `random_text` | `aorta/random_tests` |
 
@@ -71,10 +71,10 @@ We also ran both servers and sent them the same requests. Users, posts and pages
 
 | Original | Now | Proof |
 |---|---|---|
-| PostgreSQL through TypeORM | Blood's `sql` and `sql.pg`, with queries written as SQL | Every test in `app/` |
+| PostgreSQL through TypeORM | Blood's `sql` and `sql.pg`, with queries written as SQL | Every test in `src/` |
 | Entities with ids and timestamps | `Account` and `PostRow` | `users_tests`, `posts_tests` |
 | `@Transactional` | `sql.tx_write` | `auth_tests` |
-| Migrations on start; run, revert and show | `app/database/migrations.blood`, `app.tools.migrate` | `migrations_tests` |
+| Migrations on start; run, revert and show | `src/database/migrations.blood`, `app.tools.migrate` | `migrations_tests` |
 | Query logging | `ENABLE_ORM_LOGS` | Tried by hand |
 | Asking other services through NATS | `aorta.nats` | `aorta/nats_tests`, and tried against a real server |
 

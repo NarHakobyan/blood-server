@@ -20,8 +20,8 @@ if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
 fi
 
 sh scripts/test.sh
-sed -i.bak "s/^    version: \".*\"/    version: \"$version\"/" app/package.blood
-rm app/package.blood.bak
-git commit -q -m "chore: release v$version" app/package.blood
+sed -i.bak "s/^    version: \".*\"/    version: \"$version\"/" src/package.blood
+rm src/package.blood.bak
+git commit -q -m "chore: release v$version" src/package.blood
 git tag -a "v$version" -m "v$version"
 echo "Made v$version. Publish it with: git push --follow-tags && gh release create v$version --generate-notes"

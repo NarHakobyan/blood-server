@@ -43,7 +43,7 @@ To run everything in containers instead, use `docker compose up`. If you cloned 
 ## Find your way
 
 ```
-app/
+src/
 ├── main.blood        starts the server
 ├── settings.blood    every setting; .env.example explains them
 ├── root.blood        where each controller is mounted, and what a request is given

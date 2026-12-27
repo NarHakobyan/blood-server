@@ -37,7 +37,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /srv
 COPY --from=build /out/server /out/migrate ./
-COPY app/i18n ./app/i18n
+COPY src/i18n ./src/i18n
 USER nobody
 # Inside a container, only listening on every address makes the port reachable.
 ENV PUBLIC=true

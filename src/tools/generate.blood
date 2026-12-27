@@ -107,24 +107,24 @@ test "FOLDER are created, listed, changed and deleted by those who may" {
 }
 "###
 
-priv const NEXT: str = r###"Wrote app/FOLDER/FOLDER.blood and app/FOLDER/FOLDER_tests.blood. Four things are left:
+priv const NEXT: str = r###"Wrote src/FOLDER/FOLDER.blood and src/FOLDER/FOLDER_tests.blood. Four things are left:
 
-1. app/root.blood, in `service Root`:
+1. src/root.blood, in `service Root`:
 
     @http.mount(path: "/FOLDER")
     @aorta.mounted(rules: PLURAL.access_rules)
     fn FOLDER(mut r: http.At<PLURAL.Http.Routes>) -> http.Response
 
-2. app/root.blood, in `Root.Live` (add PLURAL to its `needs`) and in `AppModule` (add PLURALModule):
+2. src/root.blood, in `Root.Live` (add PLURAL to its `needs`) and in `AppModule` (add PLURALModule):
 
     fn FOLDER(mut r: http.At<PLURAL.Http.Routes>) -> http.Response { PLURAL.Http.handle(mut r) }
 
-3. app/docs/docs.blood, in `api_document`:
+3. src/docs/docs.blood, in `api_document`:
 
         .with<NAMEDraft>()
         .with<NAMEPage>()
 
-4. app/database/migrations.blood, as the last step of `schema`:
+4. src/database/migrations.blood, as the last step of `schema`:
 
         Step {
             version: VERSION
@@ -153,15 +153,15 @@ pub fn main() -> u8 {
             return 2
         }
         let folder = args[1].clone()
-        let path = "app/$folder/$folder.blood"
+        let path = "src/$folder/$folder.blood"
         if std.sys.Fs.exists(path) ?? true {
             std.sys.Stdio.eprintln("$path is already there.")
             return 1
         }
         try {
-            std.sys.Fs.make_dir_all("app/$folder")?
+            std.sys.Fs.make_dir_all("src/$folder")?
             std.sys.write_text(path, filled(RESOURCE, args[0], folder))?
-            std.sys.write_text("app/$folder/${folder}_tests.blood", filled(TESTS, args[0], folder))?
+            std.sys.write_text("src/$folder/${folder}_tests.blood", filled(TESTS, args[0], folder))?
             std.sys.Stdio.eprintln(filled(NEXT, args[0], folder))
             0
         } catch { std.sys.IoError { .. } => { std.sys.Stdio.eprintln("The files can't be written."); 1 } }

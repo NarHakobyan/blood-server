@@ -32,7 +32,7 @@ fn test_settings() -> Settings {
     Settings { jwt_private_key: std.Redacted.new("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), db_password: std.Redacted.new("") }
 }
 
-fn test_texts() -> Texts needs { std.sys.Fs } fails { std.sys.IoError, BadTranslation } { Texts.load("app/i18n", "en_US")? }
+fn test_texts() -> Texts needs { std.sys.Fs } fails { std.sys.IoError, BadTranslation } { Texts.load("src/i18n", "en_US")? }
 
 /// Registers someone and answers their id.
 fn register(email: str) -> str needs { aorta.App, aorta.Authenticator } fails { aorta.GuardError, http.RouteConflict, std.Malformed, std.json.Bad } {
