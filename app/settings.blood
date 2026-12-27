@@ -78,3 +78,10 @@ pub fn Settings.server(s: Settings) -> aorta.Options {
         }),
     }
 }
+
+/// How this application calls other servers. Only a store of your own may be on a private network
+/// or without HTTPS.
+pub fn Settings.client(s: Settings) -> http.ClientFetchConfig {
+    let own_store = s.aws_s3_endpoint is .Some(_)
+    http.ClientFetchConfig { allow_http: own_store, allow_private_ips: own_store }
+}

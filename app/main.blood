@@ -24,7 +24,7 @@ pub fn main() -> u8 {
             provide {
                 aorta.RateLimiter.Memory(settings.throttler_limit, settings.throttler_ttl.count),
                 http.DnsLookup,
-                http.ClientFetch(http.ClientFetchConfig.default()),
+                http.ClientFetch(settings.client()),
                 Authenticator(pool, keys),
                 App.Live(pool, keys, texts, settings.bucket()),
             } { aorta.serve(settings.server())? }
