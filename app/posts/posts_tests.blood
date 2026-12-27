@@ -42,7 +42,9 @@ test "a missing translation falls back instead of failing" {
             let _ = register("ada@example.com")?
             let token = token_for("ada@example.com")?
             provide { aorta.RateLimiter.Off } {
-                let made = aorta.call_with(options(), http.TestReq.post("/posts").bearer(token).body_json(r#"{"title":[{"languageCode":"en_US","text":"Hello"}],"description":[{"languageCode":"en_US","text":"World"}]}"#))?.json<PostView>()?
+                let made = aorta.call_with(options(), http.TestReq.post("/posts").bearer(token).body_json(DRAFT))?.json<PostView>()?
+                // As if Russian had been added to the application after this post.
+                provide { sql.pg.Pooled(db.pool) } { let _ = sql"DELETE FROM post_translations WHERE language_code = 'ru_RU'".exec()? }
                 let shown = aorta.call_with(options(), http.TestReq.get("/posts/${made.id}?lang=ru_RU").bearer(token))?
                 assert shown.json<PostView>()?.title == .Some("Hello")
             }
@@ -50,7 +52,7 @@ test "a missing translation falls back instead of failing" {
     }
 }
 
-test "titles and descriptions must come in the same known languages" {
+test "titles and descriptions must come in every language, once" {
     provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
@@ -60,6 +62,7 @@ test "titles and descriptions must come in the same known languages" {
             let _ = register("ada@example.com")?
             let token = token_for("ada@example.com")?
             let cases = [
+                r#"{"title":[{"languageCode":"en_US","text":"a"}],"description":[{"languageCode":"en_US","text":"b"}]}"#,
                 r#"{"title":[{"languageCode":"en_US","text":"a"}],"description":[]}"#,
                 r#"{"title":[{"languageCode":"xx","text":"a"}],"description":[{"languageCode":"xx","text":"b"}]}"#,
                 r#"{"title":[],"description":[]}"#,
@@ -84,14 +87,14 @@ test "only the author or an admin changes or deletes a post" {
             let ada_token = token_for("ada@example.com")?
             let eve_token = token_for("eve@example.com")?
             let id = aorta.call(http.TestReq.post("/posts").bearer(ada_token).body_json(DRAFT))?.json<PostView>()?.id
-            let changed = r#"{"title":[{"languageCode":"en_US","text":"Bye"}],"description":[{"languageCode":"en_US","text":"Moon"}]}"#
+            let changed = r#"{"title":[{"languageCode":"en_US","text":"Bye"},{"languageCode":"ru_RU","text":"Bye-ru"}],"description":[{"languageCode":"en_US","text":"Moon"},{"languageCode":"ru_RU","text":"Moon-ru"}]}"#
             assert aorta.call(http.TestReq.put("/posts/$id").body_json(changed))?.status == 401
             assert aorta.call(http.TestReq.delete("/posts/$id"))?.status == 401
             assert aorta.call(http.TestReq.put("/posts/$id").bearer(eve_token).body_json(changed))?.status == 403
             assert aorta.call(http.TestReq.delete("/posts/$id").bearer(eve_token))?.status == 403
             assert aorta.call(http.TestReq.put("/posts/$id").bearer(ada_token).body_json(changed))?.status == 202
             let after = aorta.call(http.TestReq.get("/posts/$id").bearer(eve_token))?.json<PostView>()?
-            assert [t.title.clone() for t in after.translations ?? []] == ["Bye"]
+            assert [t.title.clone() for t in after.translations ?? []] == ["Bye", "Bye-ru"]
             provide { sql.pg.Pooled(db.pool) } { let _ = sql"UPDATE users SET role = 'ADMIN' WHERE id = $eve::uuid".exec()? }
             let admin_token = token_for("eve@example.com")?
             assert aorta.call(http.TestReq.delete("/posts/$id").bearer(admin_token))?.status == 202

@@ -2,7 +2,7 @@
 
 This application is a port of [awesome-nest-boilerplate](https://github.com/NarHakobyan/awesome-nest-boilerplate) at commit `28bc9bb`. Each row is something that repository does, where it lives now, and what proves that it works. Tests are named by file; `aorta/` is the framework.
 
-We also ran both servers and sent them the same requests. Where the original answers successfully, this one answers with the same fields. The differences are listed at the end.
+We also ran both servers and sent them the same requests. Users, posts and pages have the same fields in both. The main differences in what clients receive are listed at the end.
 
 ## Routes
 
@@ -13,7 +13,7 @@ We also ran both servers and sent them the same requests. Where the original ans
 | `GET /v1/auth/me` | `app/auth/auth.blood` | `auth_tests` |
 | `GET /users`, `GET /users/:id` | `app/users/users.blood` | `users_tests` |
 | `GET /users/admin` | `app/users/users.blood` | `users_tests` |
-| `POST`, `GET`, `PUT` and `DELETE` on `/posts` | `app/posts/posts.blood` | `posts_tests` |
+| `POST`, `GET`, `PUT` and `DELETE` on `/posts`. Changing a post takes its author or an admin | `app/posts/posts.blood` | `posts_tests` |
 | `GET /health` | `app/health/health.blood` | `health_tests` |
 | `GET /documentation` and `/documentation-json` | `app/docs/docs.blood` | `docs_tests` |
 
@@ -37,7 +37,7 @@ We also ran both servers and sent them the same requests. Where the original ans
 | Original | Now | Proof |
 |---|---|---|
 | `ValidationPipe` with a whitelist | `@derive(aorta.Input)` | `aorta/input_tests` |
-| Field decorators for text, numbers, booleans, enums and lists | Field types; a rule is a refined type | `aorta/input_tests` |
+| Field decorators for text, numbers, booleans, enums, dates, nested objects and lists | Field types; a rule is a refined type | `aorta/input_tests` |
 | Email, password, phone, URL, UUID and `tmp/` keys | `aorta.Email`, `Password`, `Phone`, `Url`, `Id`, `TmpKey` | `aorta/input_tests` |
 | LinkedIn, Facebook, Instagram, Twitter, YouTube and website fields | `type LinkedIn = str where aorta.is_page_on(self, "linkedin.com")` | `aorta/input_tests` |
 | `Trim`, `ToLowerCase`, `ToUpperCase`, `LinkCleanupTransform`, `PhoneNumberSerializer` | `@aorta.Input(lower, upper, bare_link, compact)`; text is always trimmed | `aorta/input_tests` |
@@ -61,6 +61,7 @@ We also ran both servers and sent them the same requests. Where the original ans
 | Commands and queries (`@nestjs/cqrs`) | `UserCommands`, `PostCommands` and `PostQueries`: services, without a bus | `posts_tests` |
 | `nestjs-i18n`, `TranslationService` | `app/i18n` | `users_tests` |
 | Choosing a language from headers or `?lang` | `aorta.CurrentLanguage` | `aorta/scope_tests` |
+| A text in every language (`@TranslationsField`) | `app/posts/posts.blood` | `posts_tests` |
 | Translated entities | `app/posts/posts.blood` | `posts_tests` |
 | `AwsS3Service`, `ValidatorService` | `app/images/images.blood`, `aorta.s3` | `images_tests`, `aorta/s3_tests` with Amazon's own examples |
 | S3 URL helpers | `Bucket.public_url` and `Bucket.key_of` | `aorta/s3_tests` |
@@ -110,8 +111,9 @@ We also ran both servers and sent them the same requests. Where the original ans
 - **Errors** have one shape: `{"title":"Not Found","status":404,"code":"error.userNotFound"}`. The codes are the same as before.
 - **Wrong input** gets 422 with one entry per field.
 - **An id that isn't a UUID** gets 404 instead of 400.
+- **`POST /auth/login`** returns the user and the token. The original answered `{}` when we ran it, although its code describes the same fields.
 - **`GET /posts/:id`** includes the title and description.
-- **`PUT` and `DELETE` on a post** need its author or an admin.
+- **Dates in requests** need the form `2026-12-27` or `2026-12-27T18:30:00Z`.
 - **Admins** can use everything users can.
 - **`info` on a post** is translated.
 - **Phone numbers** are checked for their shape, not against each country's numbering plan.

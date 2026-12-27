@@ -21,6 +21,9 @@ pub fn main() -> u8 {
         defer pool.close()
         let steps = provide { sql.pg.Pooled(pool) } { migrate()? } catch { e => return stop("The database can't be brought up to date: $e") }
         if steps > 0 { std.sys.Stdio.eprintln("Applied $steps database migrations.") }
+        if settings.public && !settings.behind_proxy {
+            std.sys.Stdio.eprintln("Warning: all clients share one rate limit, so one of them can use it up for everyone. Put a proxy in front and set BEHIND_PROXY=true.")
+        }
         std.sys.Stdio.eprintln("Listening on http://localhost:${settings.port}")
         try {
             provide {

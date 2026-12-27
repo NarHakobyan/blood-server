@@ -5,7 +5,7 @@ namespace app
 @aorta.Input(rename_all: "camelCase")
 pub struct TextIn { pub language_code: str, pub text: str }
 
-/// A post in every language it's written in. Each title needs a description in the same language.
+/// A post in every language of the application: one title and one description for each.
 @derive(aorta.Input)
 pub struct PostDraft {
     pub title: Vec<TextIn>,
@@ -127,8 +127,10 @@ priv fn paired(draft: PostDraft) -> Vec<PostText> needs { aorta.Refusals } fails
         }
         out.push(PostText { language: t.language_code.clone(), title: t.text.clone(), description: d.text.clone() })
     }
-    if out.is_empty() { fail aorta.refuse_field("title", "blank", "must have at least one text") }
-    if draft.description.len() != out.len() { fail aorta.refuse_field("description", "missing_language", "must have the same languages as the title") }
+    for language in LANGUAGES {
+        if !out.any({ t => t.language == language }) { fail aorta.refuse_field("title", "missing_language", "must have a text in $language") }
+    }
+    if draft.description.len() != out.len() { fail aorta.refuse_field("description", "repeated", "must not repeat a language") }
     out
 }
 
