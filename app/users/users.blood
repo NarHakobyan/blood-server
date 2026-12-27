@@ -20,8 +20,8 @@ pub struct Account {
 }
 
 /// A user as the API shows them, which never includes the password.
-@derive(std.Json, Eq, Show)
-@std.Json(rename_all: "camelCase")
+@derive(aorta.Output, Eq, Show)
+@aorta.Output(rename_all: "camelCase")
 pub struct UserView {
     pub id: str,
     pub created_at: str,
@@ -32,7 +32,8 @@ pub struct UserView {
     pub email: Option<str>,
     pub avatar: Option<str>,
     pub phone: Option<str>,
-    @std.Json(omit_empty: true)
+    /// Only there right after registering.
+    @aorta.Output(omit_none: true)
     pub is_active: Option<bool> = .None,
 }
 
@@ -50,10 +51,10 @@ pub fn Account.view(a: Account) -> UserView {
     }
 }
 
-@derive(std.Json, Eq, Show)
+@derive(aorta.Output, Eq, Show)
 pub struct UserPage { pub data: Vec<UserView>, pub meta: PageMeta }
 
-@derive(std.Json, Eq, Show)
+@derive(aorta.Output, Eq, Show)
 pub struct Greeting { pub text: str }
 
 @derive(http.Api, aorta.Guarded)
@@ -69,6 +70,7 @@ pub service Users {
     @aorta.roles(any: "USER")
     fn list(options: PageOptions) -> UserPage fails { aorta.Refused }
 
+    /// Shows one user.
     @http.get(path: "/{id}")
     @aorta.roles(any: "USER")
     fn one(id: aorta.Id) -> UserView fails { aorta.Refused }

@@ -6,7 +6,7 @@ test "health is ok while the database answers" {
         defer db.close()?
         let keys = TokenKeys.from(test_settings())?
         let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, .None) } {
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
             let res = aorta.call(http.TestReq.get("/health"))?
             assert res.status == 200
             assert res.body_text()? == r#"{"status":"ok","info":{"database":{"status":"up"}},"error":{},"details":{"database":{"status":"up"}}}"#
@@ -21,7 +21,7 @@ test "without a database, health says so and signing in is unavailable rather th
         defer pool.close()
         let keys = TokenKeys.from(test_settings())?
         let texts = test_texts()?
-        provide { Authenticator(pool, keys), App.Live(pool, keys, texts, .None) } {
+        provide { Authenticator(pool, keys), App.Live(pool, keys, texts, Extras {}) } {
             let res = aorta.call(http.TestReq.get("/health"))?
             assert res.status == 503
             assert res.body_text()?.contains(r#""error":{"database":{"status":"down"}}"#)

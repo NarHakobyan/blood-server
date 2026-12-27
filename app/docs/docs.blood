@@ -1,0 +1,47 @@
+namespace app
+
+/// The API's own documentation, for people and for programs.
+@derive(http.Api, aorta.Guarded)
+pub service Documentation {
+    /// Shows this documentation as a page.
+    @http.get(path: "/documentation")
+    @aorta.public
+    fn page() -> http.Response
+
+    /// Answers this documentation as an OpenAPI document.
+    @http.get(path: "/documentation-json")
+    @aorta.public
+    fn document() -> http.Response
+}
+
+/// Answers with `json`, which is made once when the server starts, or 404 when documentation is off.
+pub layer Documentation.Live(json: Option<str>): Documentation needs { aorta.Refusals } {
+    fn page() -> http.Response {
+        if json is .None { return http.Response.status_problem(404) }
+        aorta.docs_page("API documentation", "/documentation-json")
+    }
+
+    fn document() -> http.Response {
+        match json {
+            .Some(text) => http.Response.text(200, text.clone()).with_content_type("application/json")
+            .None => http.Response.status_problem(404)
+        }
+    }
+}
+
+/// Describes every route. Fails when a route uses a type that isn't listed here.
+pub fn api_document(version: str) -> str fails { aorta.Undocumented } {
+    aorta.Docs.new("API", version)
+        .with<Login>()
+        .with<SignedIn>()
+        .with<Greeting>()
+        .with<PageOptions>()
+        .with<UserPage>()
+        .with<PostDraft>()
+        .with<PostPage>()
+        .form<Registration>("POST /auth/register", ["avatar"])
+        .answers<HealthReport>("GET /health")
+        .answers_as("GET /documentation", "text/html")
+        .answers_as("GET /documentation-json", "application/json")
+        .json(Root.Http.contract(), Root.access_rules())?
+}

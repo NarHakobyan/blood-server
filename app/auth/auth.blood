@@ -19,8 +19,8 @@ pub struct Registration {
     pub phone: Option<aorta.Phone>,
 }
 
-@derive(std.Json, Eq, Show)
-@std.Json(rename_all: "camelCase")
+@derive(aorta.Output, Eq, Show)
+@aorta.Output(rename_all: "camelCase")
 pub struct SignedIn { pub user: UserView, pub access_token: AccessToken }
 
 @derive(http.Api, aorta.Guarded)

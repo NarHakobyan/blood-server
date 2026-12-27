@@ -6,7 +6,7 @@ test "someone registers, signs in and sees themselves" {
         defer db.close()?
         let keys = TokenKeys.from(test_settings())?
         let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, .None) } {
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
             let made = aorta.call(http.TestReq.post("/auth/register").body_json(r#"{"firstName":" Ada ","lastName":"Lovelace","email":"Ada@Example.com","password":"secret1","phone":"+374 91 234567"}"#))?
             assert made.status == 200
             let user = made.json<UserView>()?
@@ -40,7 +40,7 @@ test "an email can only be registered once" {
         defer db.close()?
         let keys = TokenKeys.from(test_settings())?
         let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, .None) } {
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
             let _ = register("ada@example.com")?
             let again = aorta.call(http.TestReq.post("/auth/register").body_json(r#"{"firstName":"Eve","lastName":"X","email":"ada@example.com","password":"secret2"}"#))?
             assert again.status == 409
@@ -57,7 +57,7 @@ test "a wrong password and an unknown email look the same" {
         defer db.close()?
         let keys = TokenKeys.from(test_settings())?
         let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, .None) } {
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
             let _ = register("ada@example.com")?
             let wrong = aorta.call(http.TestReq.post("/auth/login").body_json(r#"{"email":"ada@example.com","password":"secret2"}"#))?
             let unknown = aorta.call(http.TestReq.post("/auth/login").body_json(r#"{"email":"eve@example.com","password":"secret1"}"#))?
@@ -75,7 +75,7 @@ test "a token only works if this application signed it, for this kind of use, an
         defer db.close()?
         let keys = TokenKeys.from(test_settings())?
         let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, .None) } {
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
             let id = register("ada@example.com")?
             let other = TokenKeys.from(Settings { jwt_private_key: std.Redacted.new("//////////////////////////////////////////8="), db_password: std.Redacted.new("") })?
             let account = provide { sql.pg.Pooled(db.pool) } { find_account(sql"id = $id::uuid")? } ?? fail std.NotFound {}
@@ -97,7 +97,7 @@ test "registering checks every field at once" {
         defer db.close()?
         let keys = TokenKeys.from(test_settings())?
         let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, .None) } {
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
             let res = aorta.call(http.TestReq.post("/auth/register").body_json(r#"{"firstName":"","email":"nope","password":"x","phone":"12","role":"ADMIN"}"#))?
             assert res.status == 422
             let text = res.body_text()?

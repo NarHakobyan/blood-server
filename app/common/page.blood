@@ -40,8 +40,8 @@ pub fn PageOptions.pattern(o: PageOptions) -> Option<str> {
     o.q.clone().map({ move q => "%${q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")}%" })
 }
 
-@derive(Copy, std.Json, Eq, Show)
-@std.Json(rename_all: "camelCase")
+@derive(Copy, aorta.Output, Eq, Show)
+@aorta.Output(rename_all: "camelCase")
 pub struct PageMeta {
     pub page: u64,
     pub take: u64,

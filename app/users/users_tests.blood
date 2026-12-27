@@ -6,7 +6,7 @@ test "a user is found by id, and only by people who signed in" {
         defer db.close()?
         let keys = TokenKeys.from(test_settings())?
         let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, .None) } {
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
             let id = register("ada@example.com")?
             let token = token_for("ada@example.com")?
             assert aorta.call(http.TestReq.get("/users/$id"))?.status == 401
@@ -27,7 +27,7 @@ test "users are listed in pages, in either order" {
         defer db.close()?
         let keys = TokenKeys.from(test_settings())?
         let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, .None) } {
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
             for name in ["a", "b", "c"] { let _ = register("$name@example.com")? }
             let token = token_for("a@example.com")?
             let first = aorta.call(http.TestReq.get("/users?take=2").bearer(token))?.json<UserPage>()?
@@ -51,7 +51,7 @@ test "searching takes the words literally" {
         defer db.close()?
         let keys = TokenKeys.from(test_settings())?
         let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, .None) } {
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
             for name in ["ada", "bob", "100%real", "under_score"] { let _ = register("$name@example.com")? }
             let token = token_for("ada@example.com")?
             let cases: Vec<(str, Vec<str>)> = [("ADA@", ["ada@example.com"]), ("%25", ["100%real@example.com"]), ("_", ["under_score@example.com"]), ("nobody", [])]
@@ -70,7 +70,7 @@ test "a greeting is in the language the request asks for" {
         defer db.close()?
         let keys = TokenKeys.from(test_settings())?
         let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, .None) } {
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
             let _ = register("ada@example.com")?
             let token = token_for("ada@example.com")?
             let options = aorta.Options { languages: LANGUAGES.to_vec() }
@@ -88,7 +88,7 @@ test "admins may do what users may" {
         defer db.close()?
         let keys = TokenKeys.from(test_settings())?
         let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, .None) } {
+        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
             let id = register("ada@example.com")?
             provide { sql.pg.Pooled(db.pool) } { let _ = sql"UPDATE users SET role = 'ADMIN' WHERE id = $id::uuid".exec()? }
             let token = token_for("ada@example.com")?

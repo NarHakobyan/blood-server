@@ -1,10 +1,10 @@
 namespace app
 
-@derive(std.Json, Eq, Show)
+@derive(aorta.Output, Eq, Show)
 pub struct Part { pub status: str }
 
 /// Whether the server and everything it depends on works.
-@derive(std.Json, Eq, Show)
+@derive(aorta.Output, Eq, Show)
 pub struct HealthReport {
     /// `ok`, or `error` when any part is down.
     pub status: str,
@@ -17,6 +17,7 @@ pub struct HealthReport {
 
 @derive(http.Api, aorta.Guarded)
 pub service Health {
+    /// Says whether the server and what it depends on work.
     @http.get(path: "/")
     @aorta.public
     fn check() -> http.Response

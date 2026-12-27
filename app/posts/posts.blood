@@ -15,33 +15,35 @@ pub struct PostDraft {
 @derive(sql.Row)
 priv struct PostRow { id: str, created_at: str, updated_at: str, user_id: str }
 
-@derive(sql.Row, std.Json, Eq, Show)
-@std.Json(rename_all: "camelCase")
+@derive(sql.Row, Eq, Show)
+priv struct TextRow { post_id: str, title: str, description: str, language_code: str }
+
+/// A post's texts in one language.
+@derive(aorta.Output, Eq, Show)
+@aorta.Output(rename_all: "camelCase")
 pub struct PostTranslation {
-    @std.Json(omit_empty: true)
-    pub post_id: str,
     pub title: str,
     pub description: str,
     pub language_code: str,
 }
 
 /// A post as the API shows it: in the language the request asked for, or in all of them.
-@derive(std.Json, Eq, Show)
-@std.Json(rename_all: "camelCase")
+@derive(aorta.Output, Eq, Show)
+@aorta.Output(rename_all: "camelCase")
 pub struct PostView {
     pub id: str,
     pub created_at: str,
     pub updated_at: str,
-    @std.Json(omit_empty: true)
+    @aorta.Output(omit_none: true)
     pub title: Option<str>,
-    @std.Json(omit_empty: true)
+    @aorta.Output(omit_none: true)
     pub description: Option<str>,
     pub info: str,
-    @std.Json(omit_empty: true)
+    @aorta.Output(omit_none: true)
     pub translations: Option<Vec<PostTranslation>>,
 }
 
-@derive(std.Json, Eq, Show)
+@derive(aorta.Output, Eq, Show)
 pub struct PostPage { pub data: Vec<PostView>, pub meta: PageMeta }
 
 @derive(http.Api, aorta.Guarded)
@@ -58,6 +60,7 @@ pub service Posts {
     @aorta.roles(any: "USER")
     fn list(options: PageOptions) -> PostPage fails { aorta.Refused }
 
+    /// Shows one post.
     @http.get(path: "/{id}")
     @aorta.signed_in
     fn one(id: aorta.Id) -> PostView fails { aorta.Refused }
@@ -144,8 +147,8 @@ priv fn view_one(id: str) -> PostView needs { sql.Db, aorta.Refusals, Translatio
 }
 
 /// Shows `row` with those of `texts` that belong to it.
-priv fn view_of(row: PostRow, texts: Vec<PostTranslation>) -> PostView needs { Translations } {
-    let own = [PostTranslation { post_id: "", title: t.title.clone(), description: t.description.clone(), language_code: t.language_code.clone() } for t in texts if t.post_id == row.id]
+priv fn view_of(row: PostRow, texts: Vec<TextRow>) -> PostView needs { Translations } {
+    let own = [PostTranslation { title: t.title.clone(), description: t.description.clone(), language_code: t.language_code.clone() } for t in texts if t.post_id == row.id]
     let view = PostView {
         id: row.id.clone(),
         created_at: row.created_at.clone(),
@@ -203,27 +206,27 @@ priv fn insert_texts(post_id: str, texts: Vec<PostText>) needs { sql.Db, std.sys
 
 /// Reading posts, together with their texts.
 pub service PostQueries {
-    fn one(id: str) -> Option<(PostRow, Vec<PostTranslation>)> fails { sql.Error }
+    fn one(id: str) -> Option<(PostRow, Vec<TextRow>)> fails { sql.Error }
     /// One page of posts, the texts of all of them, and how many posts there are in total.
-    fn page(options: PageOptions) -> (Vec<PostRow>, Vec<PostTranslation>, i64) fails { sql.Error }
+    fn page(options: PageOptions) -> (Vec<PostRow>, Vec<TextRow>, i64) fails { sql.Error }
     fn by_user(user_id: str) -> Vec<PostRow> fails { sql.Error }
 }
 
 priv fn post_columns() -> sql.Query { sql"id::text AS id, ${iso("created_at")} AS created_at, ${iso("updated_at")} AS updated_at, user_id::text AS user_id" }
 
-priv fn texts_of(ids: Vec<str>) -> Vec<PostTranslation> needs { sql.Db } fails { sql.Error } {
+priv fn texts_of(ids: Vec<str>) -> Vec<TextRow> needs { sql.Db } fails { sql.Error } {
     if ids.is_empty() { return [] }
-    sql"SELECT post_id::text AS post_id, title, description, language_code::text AS language_code FROM post_translations WHERE post_id::text IN ${sql.list(ids)} ORDER BY language_code".query_as<PostTranslation>()?
+    sql"SELECT post_id::text AS post_id, title, description, language_code::text AS language_code FROM post_translations WHERE post_id::text IN ${sql.list(ids)} ORDER BY language_code".query_as<TextRow>()?
 }
 
 pub layer PostQueries.Live: PostQueries needs { sql.Db } {
-    fn one(id: str) -> Option<(PostRow, Vec<PostTranslation>)> fails { sql.Error } {
+    fn one(id: str) -> Option<(PostRow, Vec<TextRow>)> fails { sql.Error } {
         let .Some(row) = sql"SELECT ${post_columns()} FROM posts WHERE id = $id::uuid".query_opt<PostRow>()? else { return .None }
         let texts = texts_of([row.id.clone()])?
         .Some((row, texts))
     }
 
-    fn page(options: PageOptions) -> (Vec<PostRow>, Vec<PostTranslation>, i64) fails { sql.Error } {
+    fn page(options: PageOptions) -> (Vec<PostRow>, Vec<TextRow>, i64) fails { sql.Error } {
         let count = sql"SELECT count(*) FROM posts".scalar<i64>()?
         let rows = sql"SELECT ${post_columns()} FROM posts ORDER BY posts.created_at ${options.direction()}, posts.id ${options.window()}".query_as<PostRow>()?
         let texts = texts_of([r.id.clone() for r in rows])?
