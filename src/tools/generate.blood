@@ -1,8 +1,7 @@
 namespace app.tools.generate
 
-// The files of a new module. For `Book books`, NAME is `Book`, PLURAL is `Books`, FOLDER is `books`, SINGLE is
-// `book`, SNAKE is `book` and KEBAB is `book`. For `BlogPost posts`, the last three are `blogPost`, `blog_post`
-// and `blog-post`.
+// The files of a new module. For `BlogPost posts`, NAME is `BlogPost`, PLURAL is `Posts`, FOLDER is `posts`, SINGLE is
+// `blogPost` and SNAKE is `blog_post`.
 priv const CREATE_DTO: str = r###"namespace app
 
 @derive(aorta.Input)
@@ -170,19 +169,19 @@ test "FOLDER are created, listed, changed and deleted by those who may" {
 }
 "###
 
-priv const NEXT: str = r###"Wrote src/modules/KEBAB and a migration. Four things are left:
+priv const NEXT: str = r###"Wrote src/modules/SNAKE and a migration. Four things are left:
 
-1. src/app.module.blood, in `service Root`:
+1. src/app_module.blood, in `service Root`:
 
     @http.mount(path: "/FOLDER")
     @aorta.mounted(rules: PLURAL.access_rules)
     fn FOLDER(mut r: http.At<PLURAL.Http.Routes>) -> http.Response
 
-2. src/app.module.blood, in `Root.Live` (add PLURAL to its `needs`) and in `AppModule` (add PLURALModule):
+2. src/app_module.blood, in `Root.Live` (add PLURAL to its `needs`) and in `AppModule` (add PLURALModule):
 
     fn FOLDER(mut r: http.At<PLURAL.Http.Routes>) -> http.Response { PLURAL.Http.handle(mut r) }
 
-3. src/setup-swagger.blood, in `api_document`:
+3. src/setup_swagger.blood, in `api_document`:
 
         .with<NAMEDraft>()
         .with<NAMEPage>()
@@ -205,23 +204,23 @@ pub fn main() -> u8 {
         }
         let name = args[0].clone()
         let plural = args[1].clone()
-        let module = "src/modules/${spaced(name, "-")}"
+        let one = snake(name)
+        let module = "src/modules/$one"
         if std.sys.Fs.exists(module) ?? true {
             std.sys.Stdio.eprintln("$module is already there.")
             return 1
         }
-        let start = "$module/${spaced(name, "-")}"
         try {
             std.sys.Fs.make_dir_all("$module/dtos")?
             for (path, template) in [
-                ("$start.controller.blood", CONTROLLER),
-                ("$start.controller_spec.blood", TESTS),
-                ("$start.service.blood", SERVICE),
-                ("$start.entity.blood", ENTITY),
-                ("$start.module.blood", MODULE),
-                ("$module/dtos/${spaced(name, "-")}.dto.blood", DTO),
-                ("$module/dtos/create-${spaced(name, "-")}.dto.blood", CREATE_DTO),
-                ("src/database/migrations/${four_digits(app.schema().len() + 1)}-create-$plural-table.blood", MIGRATION),
+                ("$module/${one}_controller.blood", CONTROLLER),
+                ("$module/${one}_controller_tests.blood", TESTS),
+                ("$module/${one}_service.blood", SERVICE),
+                ("$module/${one}_entity.blood", ENTITY),
+                ("$module/${one}_module.blood", MODULE),
+                ("$module/dtos/${one}_dto.blood", DTO),
+                ("$module/dtos/create_${one}_dto.blood", CREATE_DTO),
+                ("src/database/migrations/${four_digits(app.schema().len() + 1)}_create_${plural}_table.blood", MIGRATION),
             ] { std.sys.write_text(path, filled(template, name, plural))? }
             std.sys.Stdio.eprintln(filled(NEXT, name, plural))
             0
@@ -241,11 +240,11 @@ priv fn is_name(text: str, capital: bool) -> bool {
     capital || (first >= 'a' && first <= 'z')
 }
 
-/// `BlogPost` in small letters, with `mark` between its words: `blog-post`.
-priv fn spaced(name: str, mark: str) -> str {
+/// `BlogPost` as `blog_post`.
+priv fn snake(name: str) -> str {
     let out: str = ""
     for i in 0..name.len() {
-        if i > 0 && name.byte(i) >= 'A' && name.byte(i) <= 'Z' { out.push(mark) }
+        if i > 0 && name.byte(i) >= 'A' && name.byte(i) <= 'Z' { out.push("_") }
         out.push(std.text.lower(name[i..i + 1]))
     }
     out
@@ -266,7 +265,6 @@ priv fn filled(template: str, name: str, folder: str) -> str {
         .replace("PLURAL", plural)
         .replace("FOLDER", folder)
         .replace("SINGLE", "${std.text.lower(name[0..1])}${name[1..name.len()]}")
-        .replace("SNAKE", spaced(name, "_"))
-        .replace("KEBAB", spaced(name, "-"))
+        .replace("SNAKE", snake(name))
         .replace("VERSION", "$version")
 }

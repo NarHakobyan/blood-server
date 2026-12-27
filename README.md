@@ -42,13 +42,13 @@ To run everything in containers instead, use `docker compose up`. If you cloned 
 
 ## Find your way
 
-`src/` is laid out like [awesome-nest-boilerplate](https://github.com/NarHakobyan/awesome-nest-boilerplate), with the same folders and file names:
+`src/` is laid out like [awesome-nest-boilerplate](https://github.com/NarHakobyan/awesome-nest-boilerplate), with the same folders and files, named in snake_case:
 
 ```
 src/
 ├── main.blood                starts the server
-├── app.module.blood          where each controller is mounted, and what a request is given
-├── setup-swagger.blood       API documentation
+├── app_module.blood          where each controller is mounted, and what a request is given
+├── setup_swagger.blood       API documentation
 ├── common/                   paging, hashing and other shared code
 │   └── dto/
 ├── constants/                roles, languages, order
@@ -58,7 +58,7 @@ src/
 ├── i18n/                     texts in each language
 ├── modules/
 │   ├── auth/                 controller, service, JWT strategy, dto/
-│   ├── health-checker/       controller, health-indicators/
+│   ├── health_checker/       controller, health_indicators/
 │   ├── post/                 controller, service, entities, commands/, queries/, dtos/, exceptions/
 │   └── user/                 controller, service, entity, commands/, dtos/
 ├── shared/services/          settings, translations, uploads to S3
@@ -67,7 +67,7 @@ src/
 
 Decorators, guards, interceptors and validators are the framework's job, so they're in `aorta/`. [This list](docs/from-nest.md#files) covers every other file that moved.
 
-Tests sit next to the code they test, in `*_spec.blood`.
+Tests sit next to the code they test, in `*_tests.blood`.
 
 ## Work on the framework
 
