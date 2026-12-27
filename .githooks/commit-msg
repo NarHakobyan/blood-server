@@ -1,0 +1,9 @@
+#!/bin/sh
+# Accepts messages like "feat: add books" or "fix(auth): refuse old tokens".
+set -eu
+first=$(head -n 1 "$1")
+case "$first" in "Merge "* | "Revert "*) exit 0 ;; esac
+if ! printf '%s\n' "$first" | grep -Eq '^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test|sample)(\([a-z0-9-]+\))?!?: .+'; then
+    echo 'Start the message with what kind of change it is, like "feat: add books" or "fix(auth): refuse old tokens".' >&2
+    exit 1
+fi

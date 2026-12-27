@@ -24,7 +24,7 @@ pub struct Settings {
     pub db_port: u16 = 5432,
     pub db_username: str = "postgres",
     pub db_password: std.Redacted<str>,
-    pub db_database: str = "awesome_nest_db",
+    pub db_database: str = "aorta",
     pub enable_orm_logs: bool = false,
 
     pub nats_enabled: bool = false,

@@ -1,0 +1,10 @@
+.git
+**/.git
+**/.blood
+.env
+.github
+.githooks
+docs
+aorta/docs
+aorta/refusals
+*.md

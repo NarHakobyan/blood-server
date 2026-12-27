@@ -1,0 +1,5 @@
+#!/bin/sh
+# Turn on with: git config core.hooksPath .githooks
+set -eu
+blood check
+blood lint
