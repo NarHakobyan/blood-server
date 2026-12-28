@@ -14,13 +14,12 @@ pub layer Images.Live(bucket: Option<aorta.s3.Bucket>): Images
         let .Some(kind) = image_kind(image) else { fail file_not_image() }
         let .Some(place) = bucket else { fail aorta.refuse(503, "error.uploadsDisabled") }
 
-        let id = aorta.Id.new() ?? fail internal_error()
+        let id = aorta.Id.new() catch { std.os.Errno { code } => fail random_failed(code) }
         let key = "images/${id.text()}.$kind"
 
         place.put(key, image.content_type, image.bytes, .PublicRead) catch {
             e => {
-                let said = "$e"
-                std.Log.error("image store", [.Str("error", said)])
+                log_failure("image store", "$e")
                 fail aorta.refuse(502, "error.uploadFailed")
             }
         }

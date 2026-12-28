@@ -167,6 +167,43 @@ test "registering checks every field at once" {
     }
 }
 
+test "a user who can't be made for lack of random numbers is an error in the log" {
+    let buffer = log.Ring.Buffer.new(64)
+    defer buffer.close()
+
+    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+
+        provide { log.Ring(buffer), NoRandom, TestApp(db.pool, Extras {}) } {
+            let body =
+                r#"{"firstName":"Ada","lastName":"L","email":"ada@example.com","password":"secret1"}"#
+            let res = aorta.call(http.TestReq.post("/auth/register").body_json(body))?
+            assert res.status == 500
+            assert res.body_text()?.contains("error.internal")
+        }
+    }
+
+    assert errors_logged(buffer) == ["random numbers: error=errno 5"]
+}
+
+test "a database that fails is one error in the log" {
+    let buffer = log.Ring.Buffer.new(64)
+    defer buffer.close()
+
+    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+        let pool = unreachable_pool()?
+        defer pool.close()
+
+        provide { log.Ring(buffer), TestApp(pool, Extras {}) } {
+            let body = r#"{"email":"ada@example.com","password":"secret1"}"#
+            assert aorta.call(http.TestReq.post("/auth/login").body_json(body))?.status == 500
+        }
+    }
+
+    assert errors_logged(buffer) == ["database: error=Error.Connection"]
+}
+
 test "a password hash only matches its own password" {
     provide { std.sys.Host } {
         let hash = hash_password("secret1")?

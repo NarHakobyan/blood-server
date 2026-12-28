@@ -101,7 +101,7 @@ pub layer PLURAL.Live: PLURAL
 {
     fn create(draft: NAMEDraft) -> NAMEView fails { aorta.Refused } {
         let made = NAMEEntity.insert(NAMEEntity.New { name: draft.name.clone() }) catch {
-            std.os.Errno { .. } => fail internal_error()
+            std.os.Errno { code } => fail random_failed(code)
             e => fail database_failed(e)
         }
 

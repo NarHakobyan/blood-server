@@ -101,6 +101,27 @@ fn token_for(email: str) -> str
     )?.json<SignedIn>()?.access_token.token
 }
 
+/// A system without random numbers. Provide it once the database has been used, because opening a
+/// connection needs them too.
+layer NoRandom: std.sys.Random {
+    fn bytes(_n: u64) -> Vec<u8> fails { std.os.Errno } { fail std.os.Errno { code: 5 } }
+}
+
+/// Every error that was logged: what failed, and why.
+fn errors_logged(buffer: log.Ring.Buffer) -> Vec<str> {
+    let out: Vec<str> = []
+
+    for r in buffer.snapshot() {
+        if r.level != .Error { continue }
+
+        for f in r.fields {
+            if f.value is .Str(text) { out.push("${r.msg}: ${f.key}=$text") }
+        }
+    }
+
+    out
+}
+
 /// Makes the user with this id an admin. Only tokens from after this work for them.
 fn make_admin(id: str) needs { sql.Db } fails { sql.Error } {
     let _ = sql"UPDATE users SET role = 'ADMIN' WHERE id = $id::uuid".exec()?

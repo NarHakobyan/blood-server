@@ -29,7 +29,10 @@ pub layer Auth.Live(keys: TokenKeys): Auth
 {
     fn login(login: Login) -> SignedIn fails { aorta.Refused } {
         let user = validate_user(login)?
-        let token = keys.issue(user, unix_now()) ?? fail internal_error()
+        let token = keys.issue(user, unix_now()) catch {
+            e => fail internal_error("access token", "$e")
+        }
+
         SignedIn { user: user.view(), access_token: token }
     }
 
@@ -42,7 +45,10 @@ pub layer Auth.Live(keys: TokenKeys): Auth
             .find_index({ f => f.field == "avatar" })
             .map({ move i => Images.store(form.files[i])? })
 
-        let password = hash_password(registration.password) ?? fail internal_error()
+        let password = hash_password(registration.password) catch {
+            std.os.Errno { code } => fail random_failed(code)
+            e => fail internal_error("password hash", "$e")
+        }
 
         let user = UserEntity.New {
             first_name: .Some(registration.first_name),
@@ -58,7 +64,7 @@ pub layer Auth.Live(keys: TokenKeys): Auth
 
         let made = register_user(user) catch {
             sql.Error.UniqueViolation => fail aorta.refuse(409, "error.unique.email")
-            std.os.Errno { .. } => fail internal_error()
+            std.os.Errno { code } => fail random_failed(code)
             e => fail database_failed(e)
         }
 

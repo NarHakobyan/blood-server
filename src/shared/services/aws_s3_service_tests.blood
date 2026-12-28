@@ -86,3 +86,23 @@ test "only real images are stored, and a store that fails keeps the user from be
         }
     }
 }
+
+test "an avatar that gets no name for lack of random numbers is an error in the log" {
+    let buffer = log.Ring.Buffer.new(64)
+    defer buffer.close()
+
+    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+
+        provide {
+            log.Ring(buffer),
+            NoRandom,
+            TestApp(db.pool, Extras { bucket: .Some(test_bucket()) }),
+        } {
+            assert aorta.call(registration_form("image/png", png()))?.status == 500
+        }
+    }
+
+    assert errors_logged(buffer) == ["random numbers: error=errno 5"]
+}

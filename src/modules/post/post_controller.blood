@@ -46,7 +46,7 @@ pub layer Posts.Live: Posts
                 PostCommands.create(author, texts)?
             }
         }) catch {
-            std.os.Errno { .. } => fail internal_error()
+            std.os.Errno { code } => fail random_failed(code)
             e => fail database_failed(e)
         }
 
@@ -69,7 +69,7 @@ pub layer Posts.Live: Posts
                 PostCommands.replace_texts(id, texts)?
             }
         }) catch {
-            std.os.Errno { .. } => fail internal_error()
+            std.os.Errno { code } => fail random_failed(code)
             e => fail database_failed(e)
         }
     }

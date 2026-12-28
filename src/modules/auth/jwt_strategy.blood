@@ -27,7 +27,7 @@ pub layer Authenticator(pool: sql.pg.Pool, keys: TokenKeys): aorta.Authenticator
         let found = provide { sql.pg.Pooled(pool) } {
             UserEntity.find(id) catch {
                 e => {
-                    log_database_error(e)
+                    log_failure("database", "$e")
                     fail aorta.Unavailable {}
                 }
             }

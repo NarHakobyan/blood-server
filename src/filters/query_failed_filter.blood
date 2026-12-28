@@ -3,16 +3,22 @@ namespace app
 /// Refuses the request because the database failed. The client only learns that something went
 /// wrong; the log says what.
 pub fn database_failed(e: sql.Error) -> aorta.Refused needs { aorta.Refusals, std.Log } {
-    log_database_error(e)
-    internal_error()
+    internal_error("database", "$e")
 }
 
-/// Refuses the request because of something the client can't change and needn't know.
-priv fn internal_error() -> aorta.Refused needs { aorta.Refusals } {
+/// Refuses the request because the system gave no random numbers, for an id or for hashing a
+/// password.
+priv fn random_failed(errno: i32) -> aorta.Refused needs { aorta.Refusals, std.Log } {
+    internal_error("random numbers", "errno $errno")
+}
+
+/// Refuses the request because `what` failed, which the client can't change and needn't know. The
+/// log says why.
+priv fn internal_error(what: str, error: str) -> aorta.Refused needs { aorta.Refusals, std.Log } {
+    log_failure(what, error)
     aorta.refuse(500, "error.internal")
 }
 
-pub fn log_database_error(e: sql.Error) needs { std.Log } {
-    let said = "$e"
-    std.Log.error("database", [.Str("error", said)])
+pub fn log_failure(what: str, error: str) needs { std.Log } {
+    std.Log.error(what, [.Str("error", error)])
 }

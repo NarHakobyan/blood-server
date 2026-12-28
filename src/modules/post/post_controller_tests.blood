@@ -160,3 +160,36 @@ test "deleting a user deletes their posts" {
         }
     }
 }
+
+test "a post that can't be saved for lack of random numbers is an error in the log" {
+    let buffer = log.Ring.Buffer.new(64)
+    defer buffer.close()
+
+    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+
+        let token: str = ""
+        let id: str = ""
+        provide { TestApp(db.pool, Extras {}) } {
+            let _ = register("ada@example.com")?
+            token = token_for("ada@example.com")?
+
+            let made = aorta.call(http.TestReq.post("/posts").bearer(token).body_json(DRAFT))?
+            id = made.json<PostView>()?.id
+        }
+
+        provide { log.Ring(buffer), NoRandom, TestApp(db.pool, Extras {}) } {
+            let made = aorta.call(http.TestReq.post("/posts").bearer(token).body_json(DRAFT))?
+            assert made.status == 500
+
+            let changed = aorta.call(
+                http.TestReq.put("/posts/$id").bearer(token).body_json(DRAFT),
+            )?
+            assert changed.status == 500
+        }
+    }
+
+    assert errors_logged(buffer)
+        == ["random numbers: error=errno 5", "random numbers: error=errno 5"]
+}
