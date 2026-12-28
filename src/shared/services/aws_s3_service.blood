@@ -11,7 +11,7 @@ pub layer Images.Live(bucket: Option<aorta.s3.Bucket>): Images needs { http.Clie
     fn store(image: aorta.Upload) -> str fails { aorta.Refused } {
         let .Some(kind) = image_kind(image) else { fail file_not_image() }
         let .Some(place) = bucket else { fail aorta.refuse(503, "error.uploadsDisabled") }
-        let id = aorta.Id.new() catch { _ => fail aorta.refuse(500, "error.internal") }
+        let id = aorta.Id.new() ?? fail internal_error()
         let key = "images/${id.text()}.$kind"
         place.put(key, image.content_type, image.bytes, .PublicRead) catch { e => {
             let said = "$e"

@@ -2,12 +2,10 @@ namespace app
 
 test "every route is documented, and the document can be read and turned off" {
     provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
-        let pool = sql.pg.Pool.open_url("postgres://nobody@127.0.0.1:1/none")?
+        let pool = unreachable_pool()?
         defer pool.close()
-        let keys = TokenKeys.from(test_settings())?
-        let texts = test_texts()?
         let document = api_document("v1.0.0")?
-        provide { Authenticator(pool, keys), App.Live(pool, keys, texts, Extras { documentation: .Some(document) }) } {
+        provide { TestApp(pool, Extras { documentation: .Some(document) }) } {
             let res = aorta.call(http.TestReq.get("/documentation-json"))?
             assert res.status == 200
             let paths = std.json.Value.parse(res.body_text()?)?.get("paths")?
@@ -18,7 +16,7 @@ test "every route is documented, and the document can be read and turned off" {
             assert page.status == 200
             assert page.content_type() is .Some("text/html; charset=utf-8")
         }
-        provide { Authenticator(pool, keys), App.Live(pool, keys, texts, Extras {}) } {
+        provide { TestApp(pool, Extras {}) } {
             assert aorta.call(http.TestReq.get("/documentation"))?.status == 404
             assert aorta.call(http.TestReq.get("/documentation-json"))?.status == 404
         }

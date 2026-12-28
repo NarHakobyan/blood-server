@@ -21,9 +21,7 @@ test "an avatar is stored and remembered" {
     provide { std.sys.Host, std.Log.Null, http.Client.Stub(http.ClientStubConfig { default_reply: .Some(.Ok { status: 200 }) }) } {
         let db = TestDatabase.open()?
         defer db.close()?
-        let keys = TokenKeys.from(test_settings())?
-        let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras { bucket: .Some(test_bucket()) }) } {
+        provide { TestApp(db.pool, Extras { bucket: .Some(test_bucket()) }) } {
             let made = aorta.call(registration_form("image/png", png()))?
             assert made.status == 200
             let avatar = made.json<UserView>()?.avatar ?? ""
@@ -36,17 +34,15 @@ test "only real images are stored, and a store that fails keeps the user from be
     provide { std.sys.Host, std.Log.Null, http.Client.Stub(http.ClientStubConfig { default_reply: .Some(.Ok { status: 500 }) }) } {
         let db = TestDatabase.open()?
         defer db.close()?
-        let keys = TokenKeys.from(test_settings())?
-        let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras { bucket: .Some(test_bucket()) }) } {
+        provide { sql.pg.Pooled(db.pool), TestApp(db.pool, Extras { bucket: .Some(test_bucket()) }) } {
             let script = aorta.call(registration_form("image/png", std.bytes.of_str("<script>alert(1)</script>")))?
             assert script.status == 400
             assert script.body_text()?.contains("error.fileNotImage")
             assert aorta.call(registration_form("image/svg+xml", png()))?.status == 400
             assert aorta.call(registration_form("image/png", png()))?.status == 502
-            assert provide { sql.pg.Pooled(db.pool) } { sql"SELECT count(*) FROM users".scalar<i64>()? } == 0
+            assert sql"SELECT count(*) FROM users".scalar<i64>()? == 0
         }
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
+        provide { TestApp(db.pool, Extras {}) } {
             let off = aorta.call(registration_form("image/png", png()))?
             assert off.status == 503
             assert off.body_text()?.contains("error.uploadsDisabled")

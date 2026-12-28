@@ -4,8 +4,11 @@ namespace app
 /// wrong; the log says what.
 pub fn database_failed(e: sql.Error) -> aorta.Refused needs { aorta.Refusals, std.Log } {
     log_database_error(e)
-    aorta.refuse(500, "error.internal")
+    internal_error()
 }
+
+/// Refuses the request because of something the client can't change and needn't know.
+priv fn internal_error() -> aorta.Refused needs { aorta.Refusals } { aorta.refuse(500, "error.internal") }
 
 pub fn log_database_error(e: sql.Error) needs { std.Log } {
     let said = "$e"

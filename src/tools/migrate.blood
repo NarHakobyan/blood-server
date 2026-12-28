@@ -5,86 +5,86 @@ namespace app.tools.migrate
 /// agree, or writes the migration that makes them.
 pub fn main() -> u8 {
     provide { std.sys.Host } {
-        let settings = aorta.config.load<app.Settings>("app.toml") catch { e => { std.sys.Stdio.eprintln("Fix these settings:\n$e"); return 1 } }
-        let pool = sql.pg.Pool.open(settings.database()) catch { e => { std.sys.Stdio.eprintln("The database settings don't work: $e"); return 1 } }
+        let settings = aorta.config.load<app.Settings>("app.toml") catch { e => return say(1, "Fix these settings:\n$e") }
+        let pool = sql.pg.Pool.open(settings.database()) catch { e => return say(1, "The database settings don't work: $e") }
         defer pool.close()
-        let args = std.os.args()
-        let wanted = args.get_cloned(0) ?? ""
         provide { sql.pg.Pooled(pool) } {
-            try {
-                match wanted {
-                    "run" => std.sys.Stdio.eprintln("Applied ${app.migrate()?} migrations.")
-                    "revert" => match app.revert()? {
-                        .Some(name) => std.sys.Stdio.eprintln("Undid $name.")
-                        .None => std.sys.Stdio.eprintln("Nothing to undo.")
-                    }
-                    "show" => {
-                        let done = app.applied()?
-                        for step in app.schema() { std.sys.Stdio.eprintln("${if done.contains(step.version) { "[x]" } else { "[ ]" }} ${step.version} ${step.name}") }
-                    }
-                    "check" => {
-                        let found = aorta.orm.compare(app.entities(), app.migrations())?
-                        tell_left_alone(found)
-                        if !found.is_empty() {
-                            std.sys.Stdio.eprintln("The entities and the database differ. This would make them agree:\n\n${found.migration("").up}")
-                            return 1
-                        }
-                        std.sys.Stdio.eprintln("The entities and the database agree.")
-                    }
-                    "generate" => return generate(args.get_cloned(1) ?? "")?
-                    _ => { std.sys.Stdio.eprintln("Say what to do: run, show, revert, check or generate <name>."); return 2 }
-                }
-                0
-            } catch {
-                aorta.orm.CompareError.Waiting { version } => { std.sys.Stdio.eprintln("Migration $version hasn't run here. Run it first: blood run app.tools.migrate.main -- run"); 1 }
-                aorta.orm.CompareError.Unknown { version } => { std.sys.Stdio.eprintln("This database has run migration $version, which isn't listed in src/database/migrations.blood."); 1 }
-                aorta.orm.CompareError.Edited { version } => { std.sys.Stdio.eprintln("Migration $version was changed after it ran here. Put it back, and add a new one instead."); 1 }
-                aorta.orm.CompareError.Refused { statement } => { std.sys.Stdio.eprintln("PostgreSQL refuses what the entities say:\n\n$statement"); 1 }
-                std.sys.IoError { path, .. } => { std.sys.Stdio.eprintln("$path can't be written."); 1 }
-                sql.Error.MigrationMismatch { version } => { std.sys.Stdio.eprintln("Migration $version isn't listed in src/database/migrations.blood, or was changed after it ran here."); 1 }
-                e => { std.sys.Stdio.eprintln("The database failed: $e"); 1 }
+            carry_out(std.os.args()) catch {
+                aorta.orm.CompareError.Waiting { version } => say(1, "Migration $version hasn't run here. Run it first: blood run app.tools.migrate.main -- run")
+                aorta.orm.CompareError.Unknown { version } => say(1, "This database has run migration $version, which isn't listed in src/database/migrations.blood.")
+                aorta.orm.CompareError.Edited { version } => say(1, "Migration $version was changed after it ran here. Put it back, and add a new one instead.")
+                aorta.orm.CompareError.Refused { statement } => say(1, "PostgreSQL refuses what the entities say:\n\n$statement")
+                std.sys.IoError { path, .. } => say(1, "$path can't be written.")
+                sql.Error.MigrationMismatch { version } => say(1, "Migration $version isn't listed in src/database/migrations.blood, or was changed after it ran here.")
+                e => say(1, "The database failed: $e")
             }
         }
     }
 }
 
-/// Writes the next migration, and answers the exit status.
-priv fn generate(name: str) -> u8 needs { sql.Db, std.sys.Fs, std.sys.Stdio } fails { sql.Error, aorta.orm.CompareError, std.sys.IoError } {
-    if !is_name(name) {
-        std.sys.Stdio.eprintln("Give the migration a name like add_price: small letters, digits and _.")
-        return 2
+/// Does what the arguments ask for, and answers the exit status.
+priv fn carry_out(args: Vec<str>) -> u8 needs { sql.Db, std.sys.Fs, std.sys.Stdio } fails { sql.Error, aorta.orm.CompareError, std.sys.IoError } {
+    match args.get_cloned(0) ?? "" {
+        "run" => say(0, "Applied ${app.migrate()?} migrations.")
+        "revert" => match app.revert()? {
+            .Some(name) => say(0, "Undid $name.")
+            .None => say(0, "Nothing to undo.")
+        }
+        "show" => show()?
+        "check" => check()?
+        "generate" => generate(args.get_cloned(1) ?? "")?
+        _ => say(2, "Say what to do: run, show, revert, check or generate <name>.")
     }
-    if app.schema().any({ s => s.name == name }) {
-        std.sys.Stdio.eprintln("There is already a migration called $name.")
-        return 2
+}
+
+/// Lists every migration, with an x for those that have run.
+priv fn show() -> u8 needs { sql.Db, std.sys.Stdio } fails { sql.Error } {
+    let done = app.applied()?
+    for step in app.schema() {
+        let mark = if done.contains(step.version) { "x" } else { " " }
+        std.sys.Stdio.eprintln("[$mark] ${step.version} ${step.name}")
     }
-    let found = aorta.orm.compare(app.entities(), app.migrations())?
-    tell_left_alone(found)
-    if found.is_empty() {
-        std.sys.Stdio.eprintln("The entities and the database agree, so there's nothing to write.")
-        return 0
-    }
-    let migration = found.migration(name)
-    let path = "src/database/migrations/${migration.file_name()}"
-    if std.sys.Fs.exists(path)? {
-        std.sys.Stdio.eprintln("$path is already there.")
-        return 1
-    }
-    std.sys.write_text(path, migration.source("app", "Step"))?
-    std.sys.Stdio.eprintln("Wrote $path.")
-    for w in found.warnings { std.sys.Stdio.eprintln("Careful: $w") }
-    std.sys.Stdio.eprintln("Read it, then add it to the end of the list in `schema` in src/database/migrations.blood:\n\n    ${name}()")
     0
 }
 
-priv fn tell_left_alone(found: aorta.orm.Comparison) needs { std.sys.Stdio } {
-    if found.left_alone.is_empty() { return }
-    std.sys.Stdio.eprintln("Left alone, because no entity describes it:")
+/// Says whether the entities and the database agree. The exit status is 1 when they don't.
+priv fn check() -> u8 needs { sql.Db, std.sys.Stdio } fails { sql.Error, aorta.orm.CompareError } {
+    let found = compared()?
+    if found.is_empty() { return say(0, "The entities and the database agree.") }
+    say(1, "The entities and the database differ. This would make them agree:\n\n${found.migration("").up}")
+}
+
+/// Writes the next migration, and answers the exit status.
+priv fn generate(name: str) -> u8 needs { sql.Db, std.sys.Fs, std.sys.Stdio } fails { sql.Error, aorta.orm.CompareError, std.sys.IoError } {
+    if !is_name(name) { return say(2, "Give the migration a name like add_price: small letters, digits and _.") }
+    if app.schema().any({ s => s.name == name }) { return say(2, "There is already a migration called $name.") }
+    let found = compared()?
+    if found.is_empty() { return say(0, "The entities and the database agree, so there's nothing to write.") }
+    let migration = found.migration(name)
+    let path = "src/database/migrations/${migration.file_name()}"
+    if std.sys.Fs.exists(path)? { return say(1, "$path is already there.") }
+    std.sys.write_text(path, migration.source("app", "Step"))?
+    std.sys.Stdio.eprintln("Wrote $path.")
+    for w in found.warnings { std.sys.Stdio.eprintln("Careful: $w") }
+    say(0, "Read it, then add it to the end of the list in `schema` in src/database/migrations.blood:\n\n    ${name}()")
+}
+
+/// How the database differs from the entities. Says what it leaves alone.
+priv fn compared() -> aorta.orm.Comparison needs { sql.Db, std.sys.Stdio } fails { sql.Error, aorta.orm.CompareError } {
+    let found = aorta.orm.compare(app.entities(), app.migrations())?
+    if !found.left_alone.is_empty() { std.sys.Stdio.eprintln("Left alone, because no entity describes it:") }
     for thing in found.left_alone { std.sys.Stdio.eprintln("- $thing") }
+    found
+}
+
+/// Says `text`, and answers the exit `status`.
+priv fn say(status: u8, text: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(text)
+    status
 }
 
 priv fn is_name(text: str) -> bool {
-    if text == "" || !(text.byte(0) >= 'a' && text.byte(0) <= 'z') { return false }
-    for b in std.bytes.of_str(text) { if !((b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '_') { return false } }
-    true
+    let letters = std.bytes.of_str(text)
+    if letters.is_empty() || !std.text.is_ascii_lower(letters[0]) { return false }
+    letters.all({ b => std.text.is_ascii_lower(b) || std.text.is_ascii_digit(b) || b == '_' })
 }

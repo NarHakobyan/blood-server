@@ -81,7 +81,7 @@ pub service PLURAL {
 
 pub layer PLURAL.Live: PLURAL needs { sql.Db, aorta.Refusals, std.Log, std.sys.Random, std.sys.Clock } {
     fn create(draft: NAMEDraft) -> NAMEView fails { aorta.Refused } {
-        let made = NAMEEntity.insert(NAMEEntity.New { name: draft.name.clone() }) catch { std.os.Errno { .. } => fail aorta.refuse(500, "error.internal"), e => fail database_failed(e) }
+        let made = NAMEEntity.insert(NAMEEntity.New { name: draft.name.clone() }) catch { std.os.Errno { .. } => fail internal_error(), e => fail database_failed(e) }
         made.view()
     }
 
@@ -89,21 +89,23 @@ pub layer PLURAL.Live: PLURAL needs { sql.Db, aorta.Refusals, std.Log, std.sys.R
 
     fn one(id: aorta.Id) -> NAMEView fails { aorta.Refused } {
         let found = NAMEEntity.find(id) catch { e => fail database_failed(e) }
-        let .Some(entity) = found else { fail aorta.refuse(404, "error.SINGLENotFound") }
+        let entity = found ?? fail SNAKE_not_found()
         entity.view()
     }
 
     fn update(id: aorta.Id, draft: NAMEDraft) -> NAMEView fails { aorta.Refused } {
         let changed = NAMEEntity.change(id).set(NAMEEntity.c().name, draft.name).row() catch { e => fail database_failed(e) }
-        let .Some(entity) = changed else { fail aorta.refuse(404, "error.SINGLENotFound") }
+        let entity = changed ?? fail SNAKE_not_found()
         entity.view()
     }
 
     fn remove(id: aorta.Id) fails { aorta.Refused } {
         let gone = NAMEEntity.delete(id) catch { e => fail database_failed(e) }
-        if !gone { fail aorta.refuse(404, "error.SINGLENotFound") }
+        if !gone { fail SNAKE_not_found() }
     }
 }
+
+priv fn SNAKE_not_found() -> aorta.Refused needs { aorta.Refusals } { aorta.refuse(404, "error.SINGLENotFound") }
 "###
 
 priv const MODULE: str = r###"namespace app
@@ -118,9 +120,7 @@ test "FOLDER are created, listed, changed and deleted by those who may" {
     provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
-        let keys = TokenKeys.from(test_settings())?
-        let texts = test_texts()?
-        provide { Authenticator(db.pool, keys), App.Live(db.pool, keys, texts, Extras {}) } {
+        provide { sql.pg.Pooled(db.pool), TestApp(db.pool, Extras {}) } {
             let ada = register("ada@example.com")?
             let user = token_for("ada@example.com")?
             let made = aorta.call(http.TestReq.post("/FOLDER").bearer(user).body_json(r#"{"name":"first"}"#))?
@@ -129,7 +129,7 @@ test "FOLDER are created, listed, changed and deleted by those who may" {
             assert aorta.call(http.TestReq.get("/FOLDER").bearer(user))?.json<NAMEPage>()?.meta.item_count == 1
             assert aorta.call(http.TestReq.get("/FOLDER/$id"))?.status == 401
             assert aorta.call(http.TestReq.delete("/FOLDER/$id").bearer(user))?.status == 403
-            provide { sql.pg.Pooled(db.pool) } { let _ = sql"UPDATE users SET role = 'ADMIN' WHERE id = $ada::uuid".exec()? }
+            make_admin(ada)?
             let admin = token_for("ada@example.com")?
             assert aorta.call(http.TestReq.put("/FOLDER/$id").bearer(admin).body_json(r#"{"name":"second"}"#))?.json<NAMEView>()?.name == "second"
             assert aorta.call(http.TestReq.delete("/FOLDER/$id").bearer(admin))?.status == 204
@@ -176,17 +176,13 @@ pub fn main() -> u8 {
     provide { std.sys.Host } {
         let args = std.os.args()
         if args.len() != 2 || !is_name(args[0], true) || !is_name(args[1], false) {
-            std.sys.Stdio.eprintln("Give one name like Book and its plural like books: blood run app.tools.generate.main -- Book books")
-            return 2
+            return say(2, "Give one name like Book and its plural like books: blood run app.tools.generate.main -- Book books")
         }
         let name = args[0].clone()
         let plural = args[1].clone()
         let one = snake(name)
         let module = "src/modules/$one"
-        if std.sys.Fs.exists(module) ?? true {
-            std.sys.Stdio.eprintln("$module is already there.")
-            return 1
-        }
+        if std.sys.Fs.exists(module) ?? true { return say(1, "$module is already there.") }
         try {
             std.sys.Fs.make_dir_all("$module/dtos")?
             for (path, template) in [
@@ -198,29 +194,30 @@ pub fn main() -> u8 {
                 ("$module/dtos/${one}_dto.blood", DTO),
                 ("$module/dtos/create_${one}_dto.blood", CREATE_DTO),
             ] { std.sys.write_text(path, filled(template, name, plural))? }
-            std.sys.Stdio.eprintln(filled(NEXT, name, plural))
-            0
-        } catch { std.sys.IoError { .. } => { std.sys.Stdio.eprintln("The files can't be written."); 1 } }
+            say(0, filled(NEXT, name, plural))
+        } catch { std.sys.IoError { .. } => say(1, "The files can't be written.") }
     }
+}
+
+/// Says `text`, and answers the exit `status`.
+priv fn say(status: u8, text: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(text)
+    status
 }
 
 /// Letters and digits only, starting with a capital for a type and in lower case for a folder.
 priv fn is_name(text: str, capital: bool) -> bool {
-    if text == "" { return false }
-    let first = text.byte(0)
-    if capital && (first < 'A' || first > 'Z') { return false }
-    for b in std.bytes.of_str(text) {
-        let small = (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
-        if !small && !(capital && b >= 'A' && b <= 'Z') { return false }
-    }
-    capital || (first >= 'a' && first <= 'z')
+    let letters = std.bytes.of_str(text)
+    if letters.is_empty() { return false }
+    let starts_well = if capital { std.text.is_ascii_upper(letters[0]) } else { std.text.is_ascii_lower(letters[0]) }
+    starts_well && letters.all({ b => std.text.is_ascii_alnum(b) && (capital || !std.text.is_ascii_upper(b)) })
 }
 
 /// `BlogPost` as `blog_post`.
 priv fn snake(name: str) -> str {
     let out: str = ""
     for i in 0..name.len() {
-        if i > 0 && name.byte(i) >= 'A' && name.byte(i) <= 'Z' { out.push("_") }
+        if i > 0 && std.text.is_ascii_upper(name.byte(i)) { out.push("_") }
         out.push(std.text.lower(name[i..i + 1]))
     }
     out

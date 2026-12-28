@@ -2,15 +2,17 @@ namespace app
 
 /// The user who made this request.
 pub fn current_user() -> UserEntity needs { sql.Db, aorta.CurrentUser, aorta.Refusals, std.Log } fails { aorta.Refused } {
-    let .Some(id) = current_user_id() else { fail aorta.refuse(401, "error.unauthorized") }
+    let id = current_user_id()?
     let found = UserEntity.find(id) catch { e => fail database_failed(e) }
-    found ?? fail aorta.refuse(401, "error.unauthorized")
+    found ?? fail not_signed_in()
 }
 
-priv fn current_user_id() -> Option<aorta.Id> needs { aorta.CurrentUser } {
-    let .Some(user) = aorta.CurrentUser.user() else { return .None }
-    aorta.Id.parse(user.id)
+priv fn current_user_id() -> aorta.Id needs { aorta.CurrentUser, aorta.Refusals } fails { aorta.Refused } {
+    let user = aorta.CurrentUser.user() ?? fail not_signed_in()
+    aorta.Id.parse(user.id) ?? fail not_signed_in()
 }
+
+priv fn not_signed_in() -> aorta.Refused needs { aorta.Refusals } { aorta.refuse(401, "error.unauthorized") }
 
 priv fn find_users(options: PageOptions) -> UserPage needs { sql.Db } fails { sql.Error } {
     let c = UserEntity.c()

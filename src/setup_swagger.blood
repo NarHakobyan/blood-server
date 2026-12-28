@@ -15,7 +15,7 @@ pub service Documentation {
 }
 
 /// Answers with `json`, which is made once when the server starts, or 404 when documentation is off.
-pub layer Documentation.Live(json: Option<str>): Documentation needs { aorta.Refusals } {
+pub layer Documentation.Live(json: Option<str>): Documentation {
     fn page() -> http.Response {
         if json is .None { return http.Response.status_problem(404) }
         aorta.docs_page("API documentation", "/documentation-json")

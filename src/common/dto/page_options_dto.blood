@@ -26,5 +26,7 @@ pub fn PageOptions.direction(o: PageOptions) -> sql.Dir { match o.order { .Asc =
 
 /// A pattern that finds `q` anywhere in a text, with `%` and `_` taken literally.
 pub fn PageOptions.pattern(o: PageOptions) -> Option<str> {
-    o.q.clone().map({ move q => "%${q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")}%" })
+    let q = o.q ?? return .None
+    let literal = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    .Some("%$literal%")
 }

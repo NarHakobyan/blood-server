@@ -51,7 +51,7 @@ pub fn Settings.bucket(s: Settings) -> Option<aorta.s3.Bucket> {
         name: name.clone(),
         aws_region: s.aws_s3_bucket_region.clone(),
         access_key_id: id.clone(),
-        secret_access_key: std.Redacted.new(secret.expose().to_owned()),
+        secret_access_key: secret.clone(),
         endpoint: s.aws_s3_endpoint.clone(),
     })
 }
@@ -76,7 +76,7 @@ pub fn Settings.server(s: Settings) -> aorta.Options {
         workers: s.workers,
         behind_proxy: s.behind_proxy,
         max_body: s.max_body,
-        languages: LANGUAGES.to_vec(),
+        languages: language_names(),
         cors: .Some(http.CorsConfig {
             allow_origins: [origin.trim() for origin in s.cors_origins.split(",")],
             allow_methods: "GET, POST, PUT, PATCH, DELETE",
