@@ -4,15 +4,18 @@ test "migrations can be undone one by one and run again" {
     provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
+
         provide { sql.pg.Pooled(db.pool) } {
             let steps = schema()
             assert applied()? == [s.version for s in steps]
             assert migrate()? == 0
+
             for i in 0..steps.len() {
                 let step = steps[steps.len() - 1 - i]
                 assert revert()? == .Some(step.name.clone())
                 assert applied()?.len() == step.version.to_u64() - 1
             }
+
             assert revert()? is .None
             assert migrate()? == steps.len()
         }
@@ -23,6 +26,7 @@ test "the entities and the migrations describe the same tables" {
     provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
+
         provide { sql.pg.Pooled(db.pool) } {
             let found = aorta.orm.compare(entities(), migrations())?
             assert found.up == []

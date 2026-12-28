@@ -1,3 +1,5 @@
 namespace app
 
-pub fn user_not_found() -> aorta.Refused needs { aorta.Refusals } { aorta.refuse(404, "error.userNotFound") }
+pub fn user_not_found() -> aorta.Refused needs { aorta.Refusals } {
+    aorta.refuse(404, "error.userNotFound")
+}

@@ -4,9 +4,15 @@ test "someone registers, signs in and sees themselves" {
     provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
+
         provide { sql.pg.Pooled(db.pool), TestApp(db.pool, Extras {}) } {
-            let made = aorta.call(http.TestReq.post("/auth/register").body_json(r#"{"firstName":" Ada ","lastName":"Lovelace","email":"Ada@Example.com","password":"secret1","phone":"+374 91 234567"}"#))?
+            let made = aorta.call(
+                http.TestReq.post("/auth/register").body_json(
+                    r#"{"firstName":" Ada ","lastName":"Lovelace","email":"Ada@Example.com","password":"secret1","phone":"+374 91 234567"}"#,
+                ),
+            )?
             assert made.status == 200
+
             let user = made.json<UserView>()?
             assert user.first_name == .Some("Ada")
             assert user.email == .Some("ada@example.com")
@@ -15,18 +21,27 @@ test "someone registers, signs in and sees themselves" {
             assert user.is_active == .Some(true)
             assert !made.body_text()?.contains("password")
 
-            let login = aorta.call(http.TestReq.post("/auth/login").body_json(r#"{"email":"ADA@example.com","password":"secret1"}"#))?
+            let login = aorta.call(
+                http.TestReq.post("/auth/login")
+                    .body_json(r#"{"email":"ADA@example.com","password":"secret1"}"#),
+            )?
             assert login.status == 200
+
             let signed_in = login.json<SignedIn>()?
             assert signed_in.access_token.expires_in == 86400
             assert signed_in.user.id == user.id
 
-            let me = aorta.call(http.TestReq.get("/v1/auth/me").bearer(signed_in.access_token.token))?
+            let me = aorta.call(
+                http.TestReq.get("/v1/auth/me").bearer(signed_in.access_token.token),
+            )?
             assert me.status == 200
             assert me.json<UserView>()?.id == user.id
+
             assert aorta.call(http.TestReq.get("/v1/auth/me"))?.status == 401
 
-            let settings = sql"SELECT count(*) FROM user_settings WHERE user_id = ${user.id}::uuid AND NOT is_email_verified".scalar<i64>()?
+            let settings =
+                sql"SELECT count(*) FROM user_settings WHERE user_id = ${user.id}::uuid AND NOT is_email_verified"
+                    .scalar<i64>()?
             assert settings == 1
         }
     }
@@ -36,11 +51,18 @@ test "an email can only be registered once" {
     provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
+
         provide { sql.pg.Pooled(db.pool), TestApp(db.pool, Extras {}) } {
             let _ = register("ada@example.com")?
-            let again = aorta.call(http.TestReq.post("/auth/register").body_json(r#"{"firstName":"Eve","lastName":"X","email":"ada@example.com","password":"secret2"}"#))?
+
+            let again = aorta.call(
+                http.TestReq.post("/auth/register").body_json(
+                    r#"{"firstName":"Eve","lastName":"X","email":"ada@example.com","password":"secret2"}"#,
+                ),
+            )?
             assert again.status == 409
             assert again.body_text()?.contains(r#""code":"error.unique.email""#)
+
             let users = sql"SELECT count(*) FROM users".scalar<i64>()?
             assert users == 1
         }
@@ -51,10 +73,20 @@ test "a wrong password and an unknown email look the same" {
     provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
+
         provide { TestApp(db.pool, Extras {}) } {
             let _ = register("ada@example.com")?
-            let wrong = aorta.call(http.TestReq.post("/auth/login").body_json(r#"{"email":"ada@example.com","password":"secret2"}"#))?
-            let unknown = aorta.call(http.TestReq.post("/auth/login").body_json(r#"{"email":"eve@example.com","password":"secret1"}"#))?
+
+            let wrong = aorta.call(
+                http.TestReq.post("/auth/login")
+                    .body_json(r#"{"email":"ada@example.com","password":"secret2"}"#),
+            )?
+
+            let unknown = aorta.call(
+                http.TestReq.post("/auth/login")
+                    .body_json(r#"{"email":"eve@example.com","password":"secret1"}"#),
+            )?
+
             assert wrong.status == 404
             assert unknown.status == 404
             assert wrong.body_text()? == unknown.body_text()?
@@ -63,21 +95,51 @@ test "a wrong password and an unknown email look the same" {
     }
 }
 
-test "a token only works if this application signed it, for this kind of use, and it's still valid" {
+test "a token only works if this application signed it, for this kind of use, and it's still valid"
+{
     provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
         let keys = TokenKeys.from(test_settings())?
+
         provide { sql.pg.Pooled(db.pool), TestApp(db.pool, Extras {}) } {
             let id = register("ada@example.com")?
-            let other = TokenKeys.from(Settings { jwt_private_key: std.Redacted.new("//////////////////////////////////////////8="), db_password: std.Redacted.new("") })?
-            let user = UserEntity.find(aorta.Id.parse(id) ?? fail std.NotFound {})? ?? fail std.NotFound {}
+
+            let other = TokenKeys.from(Settings {
+                jwt_private_key: std.Redacted.new("//////////////////////////////////////////8="),
+                db_password: std.Redacted.new(""),
+            })?
+
+            let user = UserEntity.find(
+                aorta.Id.parse(id) ?? fail std.NotFound {},
+            )? ?? fail std.NotFound {}
+
             let now = unix_now()
-            assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(keys.issue(user, now)?.token))?.status == 200
-            assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(other.issue(user, now)?.token))?.status == 401
-            assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(keys.issue(user, now - 86401)?.token))?.status == 401
-            let refresh = jwt.sign_typed(jwt.Header.new(.EdDSA), AccessClaims { user_id: id, kind: "REFRESH_TOKEN", role: "USER", iat: now, exp: now + 60 }, keys.signing)?
+            assert aorta.call(
+                http.TestReq.get("/v1/auth/me").bearer(keys.issue(user, now)?.token),
+            )?.status == 200
+
+            assert aorta.call(
+                http.TestReq.get("/v1/auth/me").bearer(other.issue(user, now)?.token),
+            )?.status == 401
+
+            assert aorta.call(
+                http.TestReq.get("/v1/auth/me").bearer(keys.issue(user, now - 86401)?.token),
+            )?.status == 401
+
+            let refresh = jwt.sign_typed(
+                jwt.Header.new(.EdDSA),
+                AccessClaims {
+                    user_id: id,
+                    kind: "REFRESH_TOKEN",
+                    role: "USER",
+                    iat: now,
+                    exp: now + 60,
+                },
+                keys.signing,
+            )?
             assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(refresh))?.status == 401
+
             let promoted = keys.issue(UserEntity { role: .Admin, ..user.clone() }, now)?.token
             assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(promoted))?.status == 401
         }
@@ -88,11 +150,19 @@ test "registering checks every field at once" {
     provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
+
         provide { TestApp(db.pool, Extras {}) } {
-            let res = aorta.call(http.TestReq.post("/auth/register").body_json(r#"{"firstName":"","email":"nope","password":"x","phone":"12","role":"ADMIN"}"#))?
+            let res = aorta.call(
+                http.TestReq.post("/auth/register").body_json(
+                    r#"{"firstName":"","email":"nope","password":"x","phone":"12","role":"ADMIN"}"#,
+                ),
+            )?
             assert res.status == 422
+
             let text = res.body_text()?
-            for field in ["firstName", "lastName", "email", "password", "phone", "role"] { assert text.contains("\"field\":\"$field\"") }
+            for field in ["firstName", "lastName", "email", "password", "phone", "role"] {
+                assert text.contains("\"field\":\"$field\"")
+            }
         }
     }
 }
@@ -104,6 +174,14 @@ test "a password hash only matches its own password" {
         assert is_password("secret1", hash)
         assert !is_password("secret2", hash)
         assert hash_password("secret1")? != hash
-        for broken in ["", "secret1", "$$argon2id$$v=19$$m=0,t=0,p=0$$AA$$AA", "$$2b$$10$$abcdefghijklmnopqrstuv"] { assert !is_password("secret1", broken) }
+
+        for broken in [
+            "",
+            "secret1",
+            "$$argon2id$$v=19$$m=0,t=0,p=0$$AA$$AA",
+            "$$2b$$10$$abcdefghijklmnopqrstuv",
+        ] {
+            assert !is_password("secret1", broken)
+        }
     }
 }

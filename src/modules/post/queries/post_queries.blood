@@ -3,22 +3,36 @@ namespace app
 /// Reading posts, together with their translations.
 pub service PostQueries {
     fn one(id: aorta.Id) -> Option<PostEntity> fails { sql.Error }
+
     /// One page of posts, and how many posts there are in total.
     fn page(options: PageOptions) -> (Vec<PostEntity>, i64) fails { sql.Error }
+
     fn by_user(user_id: aorta.Id) -> Vec<PostEntity> fails { sql.Error }
 }
 
 pub layer PostQueries.Live: PostQueries needs { sql.Db } {
-    fn one(id: aorta.Id) -> Option<PostEntity> fails { sql.Error } { posts().filter(PostEntity.c().id.eq(id)).first()? }
+    fn one(id: aorta.Id) -> Option<PostEntity> fails { sql.Error } {
+        posts().filter(PostEntity.c().id.eq(id)).first()?
+    }
 
     fn page(options: PageOptions) -> (Vec<PostEntity>, i64) fails { sql.Error } {
-        let page = posts().order(PostEntity.c().created_at, options.direction()).order(PostEntity.c().id, .Asc).page(options.take, options.skip())
+        let page = posts()
+            .order(PostEntity.c().created_at, options.direction())
+            .order(PostEntity.c().id, .Asc)
+            .page(options.take, options.skip())
+
         (page.all()?, page.count()?)
     }
 
     fn by_user(user_id: aorta.Id) -> Vec<PostEntity> fails { sql.Error } {
-        posts().filter(PostEntity.c().user_id.eq(user_id)).order(PostEntity.c().created_at, .Asc).order(PostEntity.c().id, .Asc).all()?
+        posts()
+            .filter(PostEntity.c().user_id.eq(user_id))
+            .order(PostEntity.c().created_at, .Asc)
+            .order(PostEntity.c().id, .Asc)
+            .all()?
     }
 }
 
-priv fn posts() -> aorta.orm.Query<PostEntity> { PostEntity.query().with(PostEntity.r().translations) }
+priv fn posts() -> aorta.orm.Query<PostEntity> {
+    PostEntity.query().with(PostEntity.r().translations)
+}

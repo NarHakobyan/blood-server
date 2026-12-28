@@ -31,13 +31,25 @@ pub service Posts {
     fn remove(id: aorta.Id) fails { aorta.Refused }
 }
 
-pub layer Posts.Live: Posts needs { sql.Db, PostQueries, aorta.CurrentUser, aorta.CurrentLanguage, aorta.Refusals, Translations, std.Log, std.sys.Random, std.sys.Clock } {
+pub layer Posts.Live: Posts
+    needs {
+        sql.Db, PostQueries, aorta.CurrentUser, aorta.CurrentLanguage, aorta.Refusals,
+        Translations, std.Log, std.sys.Random, std.sys.Clock,
+    }
+{
     fn create(draft: PostDraft) -> PostView fails { aorta.Refused } {
         let texts = paired(draft)?
         let author = current_user_id()?
+
         let id = sql.tx_write({ mut tx =>
-            provide { sql.InTx(tx.id()), PostCommands.Live } { PostCommands.create(author, texts)? }
-        }) catch { std.os.Errno { .. } => fail internal_error(), e => fail database_failed(e) }
+            provide { sql.InTx(tx.id()), PostCommands.Live } {
+                PostCommands.create(author, texts)?
+            }
+        }) catch {
+            std.os.Errno { .. } => fail internal_error()
+            e => fail database_failed(e)
+        }
+
         view_of(find_post(id)?)
     }
 
@@ -51,13 +63,22 @@ pub layer Posts.Live: Posts needs { sql.Db, PostQueries, aorta.CurrentUser, aort
     fn update(id: aorta.Id, draft: PostDraft) fails { aorta.Refused } {
         let texts = paired(draft)?
         own_post(id)?
+
         sql.tx_write({ mut tx =>
-            provide { sql.InTx(tx.id()), PostCommands.Live } { PostCommands.replace_texts(id, texts)? }
-        }) catch { std.os.Errno { .. } => fail internal_error(), e => fail database_failed(e) }
+            provide { sql.InTx(tx.id()), PostCommands.Live } {
+                PostCommands.replace_texts(id, texts)?
+            }
+        }) catch {
+            std.os.Errno { .. } => fail internal_error()
+            e => fail database_failed(e)
+        }
     }
 
     fn remove(id: aorta.Id) fails { aorta.Refused } {
         own_post(id)?
-        provide { PostCommands.Live } { PostCommands.remove(id)? } catch { e => fail database_failed(e) }
+
+        provide { PostCommands.Live } { PostCommands.remove(id)? } catch {
+            e => fail database_failed(e)
+        }
     }
 }

@@ -4,13 +4,20 @@ namespace app
 pub service UserCommands {
     /// The password has to be hashed already.
     fn create(user: UserEntity.New) -> UserEntity fails { sql.Error, std.os.Errno }
+
     fn create_settings(user_id: aorta.Id, settings: NewSettings) fails { sql.Error, std.os.Errno }
 }
 
 pub layer UserCommands.Live: UserCommands needs { sql.Db, std.sys.Random, std.sys.Clock } {
-    fn create(user: UserEntity.New) -> UserEntity fails { sql.Error, std.os.Errno } { UserEntity.insert(user)? }
+    fn create(user: UserEntity.New) -> UserEntity fails { sql.Error, std.os.Errno } {
+        UserEntity.insert(user)?
+    }
 
     fn create_settings(user_id: aorta.Id, settings: NewSettings) fails { sql.Error, std.os.Errno } {
-        let _ = UserSettingsEntity.insert(UserSettingsEntity.New { user_id, is_email_verified: .Some(settings.is_email_verified), is_phone_verified: .Some(settings.is_phone_verified) })?
+        let _ = UserSettingsEntity.insert(UserSettingsEntity.New {
+            user_id,
+            is_email_verified: .Some(settings.is_email_verified),
+            is_phone_verified: .Some(settings.is_phone_verified),
+        })?
     }
 }

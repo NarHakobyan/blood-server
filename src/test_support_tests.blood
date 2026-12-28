@@ -4,15 +4,21 @@ namespace app
 linear struct TestDatabase { pub pool: sql.pg.Pool, priv url: str, priv schema: str }
 
 /// Needs `TEST_DATABASE_URL`. `sh scripts/test.sh` starts a throwaway PostgreSQL and sets it.
-fn TestDatabase.open() -> TestDatabase needs { std.sys.Env, PostgresHost } fails { sql.Error, pg.Error, std.os.Errno, std.NotFound } {
+fn TestDatabase.open() -> TestDatabase
+    needs { std.sys.Env, PostgresHost }
+    fails { sql.Error, pg.Error, std.os.Errno, std.NotFound }
+{
     let url = std.sys.Env.var("TEST_DATABASE_URL") ?? fail std.NotFound {}
     let schema = "test_${aorta.Id.new()?.text().replace("-", "")}"
     in_schema_of(url, "CREATE SCHEMA $schema")?
+
     let config = sql.pg.PoolConfig.from_pg(pg.Config.from_url(url)?)
     config.pg.options = "-c search_path=$schema"
+
     let pool = sql.pg.Pool.open(config)?
     errdefer pool.close()
     provide { sql.pg.Pooled(pool) } { let _ = migrate()? }
+
     TestDatabase { pool, url, schema }
 }
 
@@ -29,37 +35,73 @@ priv fn in_schema_of(url: str, statement: str) needs { PostgresHost } fails { sq
 }
 
 fn test_settings() -> Settings {
-    Settings { jwt_private_key: std.Redacted.new("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="), db_password: std.Redacted.new("") }
+    Settings {
+        jwt_private_key: std.Redacted.new("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="),
+        db_password: std.Redacted.new(""),
+    }
 }
 
 /// The application on `pool`, with the settings and texts of the tests.
 layer TestApp(pool: sql.pg.Pool, extras: Extras): aorta.App, aorta.Authenticator
-    needs { http.Client, std.sys.Fs, PostgresHost, std.Log } fails { BadTokenKey, std.sys.IoError, BadTranslation } {
+    needs { http.Client, std.sys.Fs, PostgresHost, std.Log }
+    fails { BadTokenKey, std.sys.IoError, BadTranslation }
+{
     let keys: TokenKeys = TokenKeys.from(test_settings())?
     let texts: Texts = Texts.load("src/i18n", "en_US")?
 
-    fn guards() -> aorta.Guards fails { aorta.GuardError } { provide { App.Live(pool, keys, texts, extras) } { aorta.App.guards()? } }
-    fn run(mut call: aorta.Call) { provide { App.Live(pool, keys, texts, extras) } { aorta.App.run(mut call) } }
-    fn authenticate(req: http.Request) -> Option<aorta.User> fails { aorta.Unavailable } { provide { Authenticator(pool, keys) } { aorta.Authenticator.authenticate(req)? } }
+    fn guards() -> aorta.Guards fails { aorta.GuardError } {
+        provide { App.Live(pool, keys, texts, extras) } { aorta.App.guards()? }
+    }
+
+    fn run(mut call: aorta.Call) {
+        provide { App.Live(pool, keys, texts, extras) } { aorta.App.run(mut call) }
+    }
+
+    fn authenticate(req: http.Request) -> Option<aorta.User> fails { aorta.Unavailable } {
+        provide { Authenticator(pool, keys) } { aorta.Authenticator.authenticate(req)? }
+    }
 }
 
 /// Like `aorta.call`, but to a server that speaks the application's languages.
-fn call_translated(req: http.TestReq) -> http.TestRes needs { aorta.App, aorta.Authenticator } fails { aorta.GuardError, http.RouteConflict } {
-    provide { aorta.RateLimiter.Off, std.Log.Null, std.sys.Clock.Fixed } { aorta.call_with(aorta.Options { languages: language_names() }, req)? }
+fn call_translated(req: http.TestReq) -> http.TestRes
+    needs { aorta.App, aorta.Authenticator }
+    fails { aorta.GuardError, http.RouteConflict }
+{
+    provide { aorta.RateLimiter.Off, std.Log.Null, std.sys.Clock.Fixed } {
+        aorta.call_with(aorta.Options { languages: language_names() }, req)?
+    }
 }
 
 /// Where no database answers: nothing listens on port 1.
-fn unreachable_pool() -> sql.pg.Pool fails { sql.Error } { sql.pg.Pool.open_url("postgres://nobody@127.0.0.1:1/none")? }
+fn unreachable_pool() -> sql.pg.Pool fails { sql.Error } {
+    sql.pg.Pool.open_url("postgres://nobody@127.0.0.1:1/none")?
+}
 
 /// Registers someone and answers their id.
-fn register(email: str) -> str needs { aorta.App, aorta.Authenticator } fails { aorta.GuardError, http.RouteConflict, std.Malformed, std.json.Bad } {
-    let res = aorta.call(http.TestReq.post("/auth/register").body_json("{\"firstName\":\"Ada\",\"lastName\":\"Lovelace\",\"email\":\"$email\",\"password\":\"secret1\"}"))?
+fn register(email: str) -> str
+    needs { aorta.App, aorta.Authenticator }
+    fails { aorta.GuardError, http.RouteConflict, std.Malformed, std.json.Bad }
+{
+    let res = aorta.call(
+        http.TestReq.post("/auth/register").body_json(
+            "{\"firstName\":\"Ada\",\"lastName\":\"Lovelace\",\"email\":\"$email\",\"password\":\"secret1\"}",
+        ),
+    )?
+
     res.json<UserView>()?.id
 }
 
-fn token_for(email: str) -> str needs { aorta.App, aorta.Authenticator } fails { aorta.GuardError, http.RouteConflict, std.Malformed, std.json.Bad } {
-    aorta.call(http.TestReq.post("/auth/login").body_json("{\"email\":\"$email\",\"password\":\"secret1\"}"))?.json<SignedIn>()?.access_token.token
+fn token_for(email: str) -> str
+    needs { aorta.App, aorta.Authenticator }
+    fails { aorta.GuardError, http.RouteConflict, std.Malformed, std.json.Bad }
+{
+    aorta.call(
+        http.TestReq.post("/auth/login")
+            .body_json("{\"email\":\"$email\",\"password\":\"secret1\"}"),
+    )?.json<SignedIn>()?.access_token.token
 }
 
 /// Makes the user with this id an admin. Only tokens from after this work for them.
-fn make_admin(id: str) needs { sql.Db } fails { sql.Error } { let _ = sql"UPDATE users SET role = 'ADMIN' WHERE id = $id::uuid".exec()? }
+fn make_admin(id: str) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE users SET role = 'ADMIN' WHERE id = $id::uuid".exec()?
+}

@@ -22,7 +22,9 @@ pub service Users {
     fn one(id: aorta.Id) -> UserView fails { aorta.Refused }
 }
 
-pub layer Users.Live: Users needs { sql.Db, aorta.CurrentUser, aorta.Refusals, Translations, std.Log } {
+pub layer Users.Live: Users
+    needs { sql.Db, aorta.CurrentUser, aorta.Refusals, Translations, std.Log }
+{
     fn greeting() -> Greeting fails { aorta.Refused } {
         let user = current_user()?
         Greeting { text: "${Translations.say("admin.keywords.admin")} ${user.first_name ?? ""}" }

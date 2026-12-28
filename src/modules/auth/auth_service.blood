@@ -1,38 +1,69 @@
 namespace app
 
 /// The key pair that signs access tokens (Ed25519).
-pub struct TokenKeys { priv signing: jwt.SigningKey, priv verifying: jwt.VerifyingKey, priv lifetime: u64 }
+pub struct TokenKeys {
+    priv signing: jwt.SigningKey,
+    priv verifying: jwt.VerifyingKey,
+    priv lifetime: u64,
+}
 
 @derive(Copy, Eq, Show)
 pub struct BadTokenKey {}
 
-/// Reads the private key from the settings: 32 random bytes in Base64, as `blood run app.tools.new_key.main` prints.
+/// Reads the private key from the settings: 32 random bytes in Base64,
+/// as `blood run app.tools.new_key.main` prints.
 pub fn TokenKeys.from(settings: Settings) -> TokenKeys fails { BadTokenKey } {
-    let seed = std.enc.base64_decode_vec(std.bytes.of_str(settings.jwt_private_key.expose()), .Standard) ?? fail BadTokenKey {}
+    let seed = std.enc.base64_decode_vec(
+        std.bytes.of_str(settings.jwt_private_key.expose()),
+        .Standard,
+    ) ?? fail BadTokenKey {}
+
     let signing = jwt.SigningKey.ed25519_seed(seed) ?? fail BadTokenKey {}
     let verifying = signing.verifying_key() ?? fail BadTokenKey {}
+
     TokenKeys { signing, verifying, lifetime: settings.jwt_expiration_time.count }
 }
 
-pub fn TokenKeys.issue(k: TokenKeys, user: UserEntity, now: i64) -> AccessToken fails { jwt.Error } {
-    let claims = AccessClaims { user_id: user.id.text(), kind: ACCESS_TOKEN, role: user.role.text(), iat: now, exp: now + k.lifetime.to_i64() }
-    AccessToken { expires_in: k.lifetime, token: jwt.sign_typed(jwt.Header.new(.EdDSA), claims, k.signing)? }
+pub fn TokenKeys.issue(k: TokenKeys, user: UserEntity, now: i64) -> AccessToken
+    fails { jwt.Error }
+{
+    let claims = AccessClaims {
+        user_id: user.id.text(),
+        kind: ACCESS_TOKEN,
+        role: user.role.text(),
+        iat: now,
+        exp: now + k.lifetime.to_i64(),
+    }
+
+    AccessToken {
+        expires_in: k.lifetime,
+        token: jwt.sign_typed(jwt.Header.new(.EdDSA), claims, k.signing)?,
+    }
 }
 
 /// Seconds since 1970.
 pub fn unix_now() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000_000 }
 
 /// The user that this email and password belong to.
-pub fn validate_user(login: Login) -> UserEntity needs { sql.Db, aorta.Refusals, std.Log } fails { aorta.Refused } {
+pub fn validate_user(login: Login) -> UserEntity
+    needs { sql.Db, aorta.Refusals, std.Log }
+    fails { aorta.Refused }
+{
     let email: str = login.email
-    let found = UserEntity.query().filter(UserEntity.c().email.eq(email)).first() catch { e => fail database_failed(e) }
+    let found = UserEntity.query().filter(UserEntity.c().email.eq(email)).first() catch {
+        e => fail database_failed(e)
+    }
+
     // Someone who doesn't exist takes as long as a wrong password, so timing tells nothing.
     let stored: str = match found { .Some(u) => u.password.clone() ?? NOBODY, .None => NOBODY }
     let correct = is_password(login.password, stored)
+
     let .Some(user) = found else { fail user_not_found() }
     if !correct { fail user_not_found() }
+
     user
 }
 
 /// The hash of a password nobody has.
-priv const NOBODY: str = "${HASH_START}AAAAAAAAAAAAAAAAAAAAAA$$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+priv const NOBODY: str =
+    "${HASH_START}AAAAAAAAAAAAAAAAAAAAAA$$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"

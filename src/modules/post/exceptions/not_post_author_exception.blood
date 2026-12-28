@@ -1,3 +1,5 @@
 namespace app
 
-pub fn not_post_author() -> aorta.Refused needs { aorta.Refusals } { aorta.refuse(403, "error.notYourPost") }
+pub fn not_post_author() -> aorta.Refused needs { aorta.Refusals } {
+    aorta.refuse(403, "error.notYourPost")
+}

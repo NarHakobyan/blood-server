@@ -34,13 +34,23 @@ pub layer Root.Live: Root needs { Auth, AuthV1, Users, Posts, Health, Documentat
     fn users(mut r: http.At<Users.Http.Routes>) -> http.Response { Users.Http.handle(mut r) }
     fn posts(mut r: http.At<Posts.Http.Routes>) -> http.Response { Posts.Http.handle(mut r) }
     fn health(mut r: http.At<Health.Http.Routes>) -> http.Response { Health.Http.handle(mut r) }
-    fn documentation(mut r: http.At<Documentation.Http.Routes>) -> http.Response { Documentation.Http.handle(mut r) }
+
+    fn documentation(mut r: http.At<Documentation.Http.Routes>) -> http.Response {
+        Documentation.Http.handle(mut r)
+    }
 }
 
 pub bundle AppModule = { UsersModule, PostsModule, AuthModule, Root.Live, Root.Http.App }
 
 /// What a connection to PostgreSQL needs from the machine.
-pub bundle PostgresHost = { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots }
+pub bundle PostgresHost = {
+    std.sys.Net,
+    std.sys.Dns,
+    std.sys.Poll,
+    std.sys.Clock,
+    std.sys.Random,
+    std.sys.TlsRoots,
+}
 
 /// Parts of the application that can be switched off.
 pub struct Extras {
@@ -54,13 +64,30 @@ pub struct Extras {
     pub log_queries: bool = false,
 }
 
-/// The application. What it's given here outlives requests: everything in `run` is made anew for each.
+/// The application. What it's given here outlives requests:
+/// everything in `run` is made anew for each.
 pub layer App.Live(pool: sql.pg.Pool, keys: TokenKeys, texts: Texts, extras: Extras): aorta.App
-    needs { http.Client, PostgresHost, std.Log } {
-    fn guards() -> aorta.Guards fails { aorta.GuardError } { aorta.Guards.new(Root.Http.contract(), Root.access_rules())? }
+    needs { http.Client, PostgresHost, std.Log }
+{
+    fn guards() -> aorta.Guards fails { aorta.GuardError } {
+        aorta.Guards.new(Root.Http.contract(), Root.access_rules())?
+    }
 
     fn run(mut call: aorta.Call) {
         let slow_ms: u64 = if extras.log_queries { 0 } else { std.u64.MAX }
-        provide { aorta.RequestScope(call.scope()), sql.pg.Pooled(pool), sql.SlowLog(slow_ms), Translations.Live(texts), Images.Live(extras.bucket), Documentation.Live(extras.documentation), Health.Live(extras.nats), Auth.Live(keys), AppModule } { call.run() }
+
+        provide {
+            aorta.RequestScope(call.scope()),
+            sql.pg.Pooled(pool),
+            sql.SlowLog(slow_ms),
+            Translations.Live(texts),
+            Images.Live(extras.bucket),
+            Documentation.Live(extras.documentation),
+            Health.Live(extras.nats),
+            Auth.Live(keys),
+            AppModule,
+        } {
+            call.run()
+        }
     }
 }

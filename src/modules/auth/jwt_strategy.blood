@@ -12,23 +12,34 @@ priv struct AccessClaims {
 }
 
 /// Knows users by the access tokens this application issued.
-pub layer Authenticator(pool: sql.pg.Pool, keys: TokenKeys): aorta.Authenticator needs { PostgresHost, std.Log } {
+pub layer Authenticator(pool: sql.pg.Pool, keys: TokenKeys): aorta.Authenticator
+    needs { PostgresHost, std.Log }
+{
     fn authenticate(req: http.Request) -> Option<aorta.User> fails { aorta.Unavailable } {
         let .Some(token) = req.bearer() else { return .None }
+
         let rules = jwt.Validation.new(.EdDSA, unix_now())
         let read = jwt.verify_typed<AccessClaims>(token, keys.verifying, rules) ?? return .None
         let claims = read.payload
         if claims.kind != ACCESS_TOKEN { return .None }
         let .Some(id) = aorta.Id.parse(claims.user_id) else { return .None }
+
         let found = provide { sql.pg.Pooled(pool) } {
-            UserEntity.find(id) catch { e => {
-                log_database_error(e)
-                fail aorta.Unavailable {}
-            } }
+            UserEntity.find(id) catch {
+                e => {
+                    log_database_error(e)
+                    fail aorta.Unavailable {}
+                }
+            }
         }
+
         let .Some(user) = found else { return .None }
         // A token stops working when its owner's role changes.
         if user.role.text() != claims.role { return .None }
-        .Some(aorta.User { id: user.id.text(), roles: match user.role { .Admin => [ADMIN, USER], .User => [USER] } })
+
+        .Some(aorta.User {
+            id: user.id.text(),
+            roles: match user.role { .Admin => [ADMIN, USER], .User => [USER] },
+        })
     }
 }

@@ -4,10 +4,12 @@ test "health is ok while the database answers" {
     provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
+
         provide { TestApp(db.pool, Extras {}) } {
             let res = aorta.call(http.TestReq.get("/health"))?
             assert res.status == 200
-            assert res.body_text()? == r#"{"status":"ok","info":{"database":{"status":"up"}},"error":{},"details":{"database":{"status":"up"}}}"#
+            assert res.body_text()? ==
+                r#"{"status":"ok","info":{"database":{"status":"up"}},"error":{},"details":{"database":{"status":"up"}}}"#
         }
     }
 }
@@ -17,15 +19,38 @@ test "without a database, health says so and signing in is unavailable rather th
         let pool = unreachable_pool()?
         defer pool.close()
         let keys = TokenKeys.from(test_settings())?
+
         provide { TestApp(pool, Extras {}) } {
             let res = aorta.call(http.TestReq.get("/health"))?
             assert res.status == 503
             assert res.body_text()?.contains(r#""error":{"database":{"status":"down"}}"#)
-            let user = UserEntity { id: aorta.Id.new()?, created_at: std.sys.Clock.wall(), updated_at: std.sys.Clock.wall(), first_name: .None, last_name: .None, role: .User, email: .None, password: .None, phone: .None, avatar: .None, settings: aorta.orm.One {}, posts: aorta.orm.Many {} }
-            assert aorta.call(http.TestReq.get("/v1/auth/me").bearer(keys.issue(user, unix_now())?.token))?.status == 503
-            let login = aorta.call(http.TestReq.post("/auth/login").body_json(r#"{"email":"ada@example.com","password":"secret1"}"#))?
+
+            let user = UserEntity {
+                id: aorta.Id.new()?,
+                created_at: std.sys.Clock.wall(),
+                updated_at: std.sys.Clock.wall(),
+                first_name: .None,
+                last_name: .None,
+                role: .User,
+                email: .None,
+                password: .None,
+                phone: .None,
+                avatar: .None,
+                settings: aorta.orm.One {},
+                posts: aorta.orm.Many {},
+            }
+
+            assert aorta.call(
+                http.TestReq.get("/v1/auth/me").bearer(keys.issue(user, unix_now())?.token),
+            )?.status == 503
+
+            let login = aorta.call(
+                http.TestReq.post("/auth/login")
+                    .body_json(r#"{"email":"ada@example.com","password":"secret1"}"#),
+            )?
             assert login.status == 500
-            assert login.body_text()? == r#"{"title":"Internal Server Error","status":500,"code":"error.internal"}"#
+            assert login.body_text()? ==
+                r#"{"title":"Internal Server Error","status":500,"code":"error.internal"}"#
         }
     }
 }
@@ -35,10 +60,12 @@ test "a service that can't be reached makes health fail, and says which" {
         let pool = unreachable_pool()?
         defer pool.close()
         let nowhere = aorta.nats.Server { host: "127.0.0.1", port: 1 }
+
         provide { TestApp(pool, Extras { nats: .Some(nowhere) }) } {
             let res = aorta.call(http.TestReq.get("/health"))?
             assert res.status == 503
-            assert res.json<HealthReport>()?.error.get_cloned("search-service-health") == .Some(Part { status: "down" })
+            assert res.json<HealthReport>()?.error.get_cloned("search-service-health") ==
+                .Some(Part { status: "down" })
         }
     }
 }

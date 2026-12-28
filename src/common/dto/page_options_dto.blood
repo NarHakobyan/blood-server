@@ -22,7 +22,9 @@ pub fn PageOptions.skip(o: PageOptions) -> u64 {
     (o.page - 1) * take
 }
 
-pub fn PageOptions.direction(o: PageOptions) -> sql.Dir { match o.order { .Asc => .Asc, .Desc => .Desc } }
+pub fn PageOptions.direction(o: PageOptions) -> sql.Dir {
+    match o.order { .Asc => .Asc, .Desc => .Desc }
+}
 
 /// A pattern that finds `q` anywhere in a text, with `%` and `_` taken literally.
 pub fn PageOptions.pattern(o: PageOptions) -> Option<str> {

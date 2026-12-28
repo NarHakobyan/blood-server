@@ -7,38 +7,87 @@ priv fn stop(why: str) -> u8 needs { std.sys.Stdio } {
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks, std.Log.Null, log.Stderr(log.Stderr.Config {}) } {
-        let settings = aorta.config.load<Settings>("app.toml") catch { e => return stop("Fix these settings:\n$e") }
-        let keys = TokenKeys.from(settings) catch { BadTokenKey {} => return stop("JWT_PRIVATE_KEY must be 32 random bytes in Base64. `blood run app.tools.new_key.main` makes one.") }
-        if settings.throttler_limit == 0 || settings.throttler_ttl.count == 0 { return stop("THROTTLER_TTL and THROTTLER_LIMIT must be above zero.") }
+    provide {
+        std.sys.Host,
+        std.tasks.Tasks = std.tasks.PoolTasks,
+        std.Log.Null,
+        log.Stderr(log.Stderr.Config {}),
+    } {
+        let settings = aorta.config.load<Settings>("app.toml") catch {
+            e => return stop("Fix these settings:\n$e")
+        }
+
+        let keys = TokenKeys.from(settings) catch {
+            BadTokenKey {} => return stop(
+                "JWT_PRIVATE_KEY must be 32 random bytes in Base64. `blood run app.tools.new_key.main` makes one.",
+            )
+        }
+
+        if settings.throttler_limit == 0 || settings.throttler_ttl.count == 0 {
+            return stop("THROTTLER_TTL and THROTTLER_LIMIT must be above zero.")
+        }
+
         let texts = Texts.load("src/i18n", settings.fallback_language) catch {
             BadTranslation { path } => return stop("$path isn't a JSON file of texts.")
             std.sys.IoError { path, .. } => return stop("$path can't be read.")
         }
-        let document = api_document(settings.api_version) catch { aorta.Undocumented { route, type_name } => return stop("$route uses $type_name, which src/setup_swagger.blood doesn't list.") }
-        let documentation: Option<str> = if settings.enable_documentation { .Some(document) } else { .None }
-        let pool = sql.pg.Pool.open(settings.database()) catch { e => return stop("The database settings don't work: $e") }
-        defer pool.close()
-        let steps = provide { sql.pg.Pooled(pool) } { migrate()? } catch { e => return stop("The database can't be brought up to date: $e") }
-        if steps > 0 { std.sys.Stdio.eprintln("Applied $steps database migrations.") }
-        if settings.public && !settings.behind_proxy {
-            std.sys.Stdio.eprintln("Warning: all clients share one rate limit, so one of them can use it up for everyone. Put a proxy in front and set BEHIND_PROXY=true.")
+
+        let document = api_document(settings.api_version) catch {
+            aorta.Undocumented { route, type_name } => return stop(
+                "$route uses $type_name, which src/setup_swagger.blood doesn't list.",
+            )
         }
+
+        let documentation: Option<str> = if settings.enable_documentation {
+            .Some(document)
+        } else {
+            .None
+        }
+
+        let pool = sql.pg.Pool.open(settings.database()) catch {
+            e => return stop("The database settings don't work: $e")
+        }
+        defer pool.close()
+
+        let steps = provide { sql.pg.Pooled(pool) } { migrate()? } catch {
+            e => return stop("The database can't be brought up to date: $e")
+        }
+        if steps > 0 { std.sys.Stdio.eprintln("Applied $steps database migrations.") }
+
+        if settings.public && !settings.behind_proxy {
+            std.sys.Stdio.eprintln(
+                "Warning: all clients share one rate limit, so one of them can use it up for everyone. Put a proxy in front and set BEHIND_PROXY=true.",
+            )
+        }
+
         std.sys.Stdio.eprintln("Listening on http://localhost:${settings.port}")
+
         try {
             provide {
                 aorta.RateLimiter.Memory(settings.throttler_limit, settings.throttler_ttl.count),
                 http.DnsLookup,
                 http.ClientFetch(settings.client()),
                 Authenticator(pool, keys),
-                App.Live(pool, keys, texts, Extras { bucket: settings.bucket(), documentation, nats: settings.nats(), log_queries: settings.enable_orm_logs }),
-            } { aorta.serve(settings.server())? }
+                App.Live(pool, keys, texts, Extras {
+                    bucket: settings.bucket(),
+                    documentation,
+                    nats: settings.nats(),
+                    log_queries: settings.enable_orm_logs,
+                }),
+            } {
+                aorta.serve(settings.server())?
+            }
+
             0
         } catch {
             std.sys.IoError { .. } => stop("Port ${settings.port} is taken or not allowed.")
             aorta.GuardError { route } => stop("$route has no access rule.")
-            http.WorkerLimitExceeded { limit, .. } => stop("WORKERS can be at most $limit on this machine.")
-            ratelimit.Error.InvalidConfig | ratelimit.Error.KeyLimitReached => stop("THROTTLER_TTL and THROTTLER_LIMIT are too large.")
+            http.WorkerLimitExceeded { limit, .. } => stop(
+                "WORKERS can be at most $limit on this machine.",
+            )
+            ratelimit.Error.InvalidConfig | ratelimit.Error.KeyLimitReached => stop(
+                "THROTTLER_TTL and THROTTLER_LIMIT are too large.",
+            )
             e => stop("Two routes are the same: $e")
         }
     }

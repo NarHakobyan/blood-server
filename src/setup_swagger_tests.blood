@@ -5,17 +5,23 @@ test "every route is documented, and the document can be read and turned off" {
         let pool = unreachable_pool()?
         defer pool.close()
         let document = api_document("v1.0.0")?
+
         provide { TestApp(pool, Extras { documentation: .Some(document) }) } {
             let res = aorta.call(http.TestReq.get("/documentation-json"))?
             assert res.status == 200
+
             let paths = std.json.Value.parse(res.body_text()?)?.get("paths")?
             for endpoint in Root.Http.contract().endpoints {
-                assert paths.get(endpoint.path)?.get(std.text.ascii_lower_str(http.method_name(endpoint.method)))?.is_object()
+                assert paths.get(endpoint.path)?
+                    .get(std.text.ascii_lower_str(http.method_name(endpoint.method)))?
+                    .is_object()
             }
+
             let page = aorta.call(http.TestReq.get("/documentation"))?
             assert page.status == 200
             assert page.content_type() is .Some("text/html; charset=utf-8")
         }
+
         provide { TestApp(pool, Extras {}) } {
             assert aorta.call(http.TestReq.get("/documentation"))?.status == 404
             assert aorta.call(http.TestReq.get("/documentation-json"))?.status == 404

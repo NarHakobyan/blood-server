@@ -12,7 +12,9 @@ pub service PostCommands {
 }
 
 pub layer PostCommands.Live: PostCommands needs { sql.Db, std.sys.Random, std.sys.Clock } {
-    fn create(user_id: aorta.Id, texts: Vec<PostText>) -> aorta.Id fails { sql.Error, std.os.Errno } {
+    fn create(user_id: aorta.Id, texts: Vec<PostText>) -> aorta.Id
+        fails { sql.Error, std.os.Errno }
+    {
         let post = PostEntity.insert(PostEntity.New { user_id })?
         insert_texts(post.id, texts)?
         post.id
@@ -21,6 +23,7 @@ pub layer PostCommands.Live: PostCommands needs { sql.Db, std.sys.Random, std.sy
     fn replace_texts(id: aorta.Id, texts: Vec<PostText>) fails { sql.Error, std.os.Errno } {
         let _ = PostTranslationEntity.delete_where(PostTranslationEntity.c().post_id.eq(id))?
         insert_texts(id, texts)?
+
         // Without anything to set, this only says that the post changed.
         let _ = PostEntity.change(id).run()?
     }
@@ -28,7 +31,19 @@ pub layer PostCommands.Live: PostCommands needs { sql.Db, std.sys.Random, std.sy
     fn remove(id: aorta.Id) fails { sql.Error } { let _ = PostEntity.delete(id)? }
 }
 
-priv fn insert_texts(post_id: aorta.Id, texts: Vec<PostText>) needs { sql.Db, std.sys.Random, std.sys.Clock } fails { sql.Error, std.os.Errno } {
-    let rows = [PostTranslationEntity.New { post_id, language_code: t.language, title: t.title.clone(), description: t.description.clone() } for t in texts]
+priv fn insert_texts(post_id: aorta.Id, texts: Vec<PostText>)
+    needs { sql.Db, std.sys.Random, std.sys.Clock }
+    fails { sql.Error, std.os.Errno }
+{
+    let rows = [
+        PostTranslationEntity.New {
+            post_id,
+            language_code: t.language,
+            title: t.title.clone(),
+            description: t.description.clone(),
+        }
+        for t in texts
+    ]
+
     let _ = PostTranslationEntity.insert_all(rows)?
 }

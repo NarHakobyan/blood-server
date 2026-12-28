@@ -1,23 +1,51 @@
 namespace app
 
 /// One migration, as the files in `migrations/` write it.
-pub struct Step { pub version: i64, pub name: str, pub up: str, pub down: str }
+pub struct Step {
+    pub version: i64,
+    pub name: str,
+    pub up: str,
+    pub down: str,
+}
 
 /// The migrations, oldest first: one file each in `migrations/`. Never change one that has run
 /// anywhere: add a new one.
 pub fn schema() -> Vec<Step> { [create_users_table(), add_user_settings(), add_posts_table()] }
 
 /// Every entity's table. A new migration is what the database lacks to match them.
-pub fn entities() -> Vec<aorta.orm.Table> { [UserEntity.table(), UserSettingsEntity.table(), PostEntity.table(), PostTranslationEntity.table()] }
+pub fn entities() -> Vec<aorta.orm.Table> {
+    [
+        UserEntity.table(),
+        UserSettingsEntity.table(),
+        PostEntity.table(),
+        PostTranslationEntity.table(),
+    ]
+}
 
 /// [[schema]] in the framework's words.
-pub fn migrations() -> Vec<aorta.orm.Migration> { [aorta.orm.Migration { version: s.version, name: s.name.clone(), up: s.up.clone(), down: s.down.clone() } for s in schema()] }
+pub fn migrations() -> Vec<aorta.orm.Migration> {
+    [
+        aorta.orm.Migration {
+            version: s.version,
+            name: s.name.clone(),
+            up: s.up.clone(),
+            down: s.down.clone(),
+        }
+        for s in schema()
+    ]
+}
 
 /// Brings the database up to date, and answers how many migrations that took.
-pub fn migrate() -> u64 needs { sql.Db } fails { sql.Error } { aorta.orm.migrate(migrations())? }
+pub fn migrate() -> u64 needs { sql.Db } fails { sql.Error } {
+    aorta.orm.migrate(migrations())?
+}
 
 /// The versions that have run, oldest first.
-pub fn applied() -> Vec<i64> needs { sql.Db } fails { sql.Error } { aorta.orm.applied()? }
+pub fn applied() -> Vec<i64> needs { sql.Db } fails { sql.Error } {
+    aorta.orm.applied()?
+}
 
 /// Undoes the newest migration that has run, and answers its name, or `.None` when there is none.
-pub fn revert() -> Option<str> needs { sql.Db } fails { sql.Error } { aorta.orm.revert(migrations())? }
+pub fn revert() -> Option<str> needs { sql.Db } fails { sql.Error } {
+    aorta.orm.revert(migrations())?
+}

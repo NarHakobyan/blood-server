@@ -1,31 +1,45 @@
 namespace app
 
 /// The user who made this request.
-pub fn current_user() -> UserEntity needs { sql.Db, aorta.CurrentUser, aorta.Refusals, std.Log } fails { aorta.Refused } {
+pub fn current_user() -> UserEntity
+    needs { sql.Db, aorta.CurrentUser, aorta.Refusals, std.Log }
+    fails { aorta.Refused }
+{
     let id = current_user_id()?
     let found = UserEntity.find(id) catch { e => fail database_failed(e) }
     found ?? fail not_signed_in()
 }
 
-priv fn current_user_id() -> aorta.Id needs { aorta.CurrentUser, aorta.Refusals } fails { aorta.Refused } {
+priv fn current_user_id() -> aorta.Id
+    needs { aorta.CurrentUser, aorta.Refusals }
+    fails { aorta.Refused }
+{
     let user = aorta.CurrentUser.user() ?? fail not_signed_in()
     aorta.Id.parse(user.id) ?? fail not_signed_in()
 }
 
-priv fn not_signed_in() -> aorta.Refused needs { aorta.Refusals } { aorta.refuse(401, "error.unauthorized") }
+priv fn not_signed_in() -> aorta.Refused needs { aorta.Refusals } {
+    aorta.refuse(401, "error.unauthorized")
+}
 
 priv fn find_users(options: PageOptions) -> UserPage needs { sql.Db } fails { sql.Error } {
     let c = UserEntity.c()
     let users = UserEntity.query()
-        .filter(aorta.orm.when(options.pattern(), { q => aorta.orm.any_of([c.first_name.ilike(q), c.email.ilike(q)]) }))
+        .filter(aorta.orm.when(options.pattern(), { q =>
+            aorta.orm.any_of([c.first_name.ilike(q), c.email.ilike(q)])
+        }))
         .order(c.created_at, options.direction())
         .order(c.id, .Asc)
         .page(options.take, options.skip())
+
     UserPage { data: [u.view() for u in users.all()?], meta: PageMeta.of(options, users.count()?) }
 }
 
 /// Creates a user together with their settings, or neither.
-pub fn register_user(user: UserEntity.New) -> UserEntity needs { sql.Db, std.sys.Random, std.sys.Clock } fails { sql.Error, std.os.Errno } {
+pub fn register_user(user: UserEntity.New) -> UserEntity
+    needs { sql.Db, std.sys.Random, std.sys.Clock }
+    fails { sql.Error, std.os.Errno }
+{
     sql.tx_write({ mut tx =>
         provide { sql.InTx(tx.id()), UserCommands.Live } {
             let made = UserCommands.create(user)?

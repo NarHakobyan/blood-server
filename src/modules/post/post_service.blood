@@ -1,45 +1,83 @@
 namespace app
 
-/// Pairs each title with its description, refusing languages that are unknown, repeated or incomplete.
+/// Pairs each title with its description,
+/// refusing languages that are unknown, repeated or incomplete.
 priv fn paired(draft: PostDraft) -> Vec<PostText> needs { aorta.Refusals } fails { aorta.Refused } {
     let out: Vec<PostText> = []
+
     for i in 0..draft.title.len() {
         let t = draft.title[i]
         let field = "title[$i].languageCode"
+
         let .Some(language) = LanguageCode.from_name(t.language_code) else {
             let known = std.text.join(language_names(), ", ")
             fail aorta.refuse_field(field, "one_of", "must be one of $known")
         }
-        if out.any({ seen => seen.language == language }) { fail aorta.refuse_field(field, "repeated", "must not repeat a language") }
-        let .Some(d) = draft.description.find({ d => d.language_code == t.language_code }) else {
-            fail aorta.refuse_field("description", "missing_language", "must have a text in ${t.language_code}")
+
+        if out.any({ seen => seen.language == language }) {
+            fail aorta.refuse_field(field, "repeated", "must not repeat a language")
         }
+
+        let .Some(d) = draft.description.find({ d => d.language_code == t.language_code }) else {
+            fail aorta.refuse_field(
+                "description",
+                "missing_language",
+                "must have a text in ${t.language_code}",
+            )
+        }
+
         out.push(PostText { language, title: t.text.clone(), description: d.text.clone() })
     }
+
     for language in LanguageCode.values() {
-        if !out.any({ t => t.language == language }) { fail aorta.refuse_field("title", "missing_language", "must have a text in ${language.name()}") }
+        if !out.any({ t => t.language == language }) {
+            fail aorta.refuse_field(
+                "title",
+                "missing_language",
+                "must have a text in ${language.name()}",
+            )
+        }
     }
-    if draft.description.len() != out.len() { fail aorta.refuse_field("description", "repeated", "must not repeat a language") }
+
+    if draft.description.len() != out.len() {
+        fail aorta.refuse_field("description", "repeated", "must not repeat a language")
+    }
+
     out
 }
 
 /// Refuses unless the post exists and the current user wrote it or is an admin.
-priv fn own_post(id: aorta.Id) needs { sql.Db, aorta.CurrentUser, aorta.Refusals, std.Log } fails { aorta.Refused } {
+priv fn own_post(id: aorta.Id)
+    needs { sql.Db, aorta.CurrentUser, aorta.Refusals, std.Log }
+    fails { aorta.Refused }
+{
     let found = PostEntity.find(id) catch { e => fail database_failed(e) }
     let post = found ?? fail post_not_found()
+
     let user = aorta.CurrentUser.user() ?? fail not_signed_in()
     if post.user_id.text() != user.id && !user.roles.contains(ADMIN) { fail not_post_author() }
 }
 
 /// The post with this id and its translations, or a refusal when there is none.
-priv fn find_post(id: aorta.Id) -> PostEntity needs { PostQueries, aorta.Refusals, std.Log } fails { aorta.Refused } {
+priv fn find_post(id: aorta.Id) -> PostEntity
+    needs { PostQueries, aorta.Refusals, std.Log }
+    fails { aorta.Refused }
+{
     let found = PostQueries.one(id) catch { e => fail database_failed(e) }
     found ?? fail post_not_found()
 }
 
 /// Shows a post that was loaded with its translations.
 priv fn view_of(post: PostEntity) -> PostView needs { aorta.CurrentLanguage, Translations } {
-    let own = [PostTranslation { title: t.title.clone(), description: t.description.clone(), language_code: t.language_code.name() } for t in post.translations.rows ?? []]
+    let own = [
+        PostTranslation {
+            title: t.title.clone(),
+            description: t.description.clone(),
+            language_code: t.language_code.name(),
+        }
+        for t in post.translations.rows ?? []
+    ]
+
     let view = PostView {
         id: post.id.text(),
         created_at: iso(post.created_at),
@@ -49,13 +87,19 @@ priv fn view_of(post: PostEntity) -> PostView needs { aorta.CurrentLanguage, Tra
         info: Translations.say("admin.keywords.admin"),
         translations: .None,
     }
+
     let .Some(language) = aorta.CurrentLanguage.language() else {
         view.translations = .Some(own)
         return view
     }
+
     let fallback = Translations.fallback()
-    let text = own.find({ t => t.language_code == language }) ?? own.find({ t => t.language_code == fallback }) ?? return view
+    let text = own.find({ t => t.language_code == language })
+        ?? own.find({ t => t.language_code == fallback })
+        ?? return view
+
     view.title = .Some(text.title)
     view.description = .Some(text.description)
+
     view
 }

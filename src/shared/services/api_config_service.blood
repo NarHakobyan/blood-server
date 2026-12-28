@@ -47,6 +47,7 @@ pub fn Settings.bucket(s: Settings) -> Option<aorta.s3.Bucket> {
     let .Some(name) = s.aws_s3_bucket_name else { return .None }
     let .Some(id) = s.aws_access_key_id else { return .None }
     let .Some(secret) = s.aws_secret_access_key else { return .None }
+
     .Some(aorta.s3.Bucket {
         name: name.clone(),
         aws_region: s.aws_s3_bucket_region.clone(),
@@ -64,8 +65,10 @@ pub fn Settings.database(s: Settings) -> sql.pg.PoolConfig {
         password: s.db_password.expose().to_owned(),
         database: s.db_database.clone(),
     })
+
     // One connection per worker is all that can be busy at once.
     config.max_size = s.workers
+
     config
 }
 
@@ -88,7 +91,11 @@ pub fn Settings.server(s: Settings) -> aorta.Options {
 
 /// The NATS server, or `.None` while it's off.
 pub fn Settings.nats(s: Settings) -> Option<aorta.nats.Server> {
-    if s.nats_enabled { .Some(aorta.nats.Server { host: s.nats_host.clone(), port: s.nats_port }) } else { .None }
+    if s.nats_enabled {
+        .Some(aorta.nats.Server { host: s.nats_host.clone(), port: s.nats_port })
+    } else {
+        .None
+    }
 }
 
 /// How this application calls other servers. Only a store of your own may be on a private network

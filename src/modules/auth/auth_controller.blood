@@ -24,7 +24,9 @@ pub service AuthV1 {
     fn me() -> UserView fails { aorta.Refused }
 }
 
-pub layer Auth.Live(keys: TokenKeys): Auth needs { sql.Db, aorta.Refusals, Images, std.Log, std.sys.Random, std.sys.Clock } {
+pub layer Auth.Live(keys: TokenKeys): Auth
+    needs { sql.Db, aorta.Refusals, Images, std.Log, std.sys.Random, std.sys.Clock }
+{
     fn login(login: Login) -> SignedIn fails { aorta.Refused } {
         let user = validate_user(login)?
         let token = keys.issue(user, unix_now()) ?? fail internal_error()
@@ -34,22 +36,32 @@ pub layer Auth.Live(keys: TokenKeys): Auth needs { sql.Db, aorta.Refusals, Image
     fn register(req: http.Request) -> UserView fails { aorta.Refused } {
         let form = aorta.read_form<Registration>(req)?
         let registration = form.value
+
         // `find` would copy the whole image.
-        let avatar = form.files.find_index({ f => f.field == "avatar" }).map({ move i => Images.store(form.files[i])? })
+        let avatar = form.files
+            .find_index({ f => f.field == "avatar" })
+            .map({ move i => Images.store(form.files[i])? })
+
         let password = hash_password(registration.password) ?? fail internal_error()
+
         let user = UserEntity.New {
             first_name: .Some(registration.first_name),
             last_name: .Some(registration.last_name),
             email: .Some(registration.email),
             password: .Some(password),
-            phone: match registration.phone { .Some(phone) => .Some(phone.clone()), .None => .None },
+            phone: match registration.phone {
+                .Some(phone) => .Some(phone.clone())
+                .None => .None
+            },
             avatar,
         }
+
         let made = register_user(user) catch {
             sql.Error.UniqueViolation => fail aorta.refuse(409, "error.unique.email")
             std.os.Errno { .. } => fail internal_error()
             e => fail database_failed(e)
         }
+
         UserView { is_active: .Some(true), ..made.view() }
     }
 }

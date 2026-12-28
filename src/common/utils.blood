@@ -16,9 +16,13 @@ priv const LANES: u32 = 1
 priv const HASH_START: str = "$$argon2id$$v=19$$m=$MEMORY_KIB,t=$PASSES,p=$LANES$$"
 
 /// Hashes `password` for storage: `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`.
-pub fn hash_password(password: str) -> str needs { std.sys.Random } fails { std.os.Errno, std.crypto.Argon2Error } {
+pub fn hash_password(password: str) -> str
+    needs { std.sys.Random }
+    fails { std.os.Errno, std.crypto.Argon2Error }
+{
     let salt = std.sys.Random.bytes(16)?
     let hash = std.crypto.argon2id(std.bytes.of_str(password), salt, MEMORY_KIB, PASSES, LANES, 32)?
+
     "$HASH_START${encoded(salt)}$$${encoded(hash)}"
 }
 
@@ -26,15 +30,27 @@ pub fn hash_password(password: str) -> str needs { std.sys.Random } fails { std.
 pub fn is_password(password: str, stored: str) -> bool {
     let parts = stored.split("$$")
     if parts.len() != 6 || parts[1] != "argon2id" || parts[2] != "v=19" { return false }
+
     // What can't be read, or has costs that Argon2 doesn't accept, can't be a real hash.
     let same: Option<bool> = try {
         let costs = [std.num.parse_u32(c[2..c.len()])? for c in parts[3].split(",") if c.len() > 2]
         if costs.len() != 3 { return false }
+
         let salt = std.enc.base64_decode_vec(std.bytes.of_str(parts[4]), .StandardNoPad)?
         let wanted = std.enc.base64_decode_vec(std.bytes.of_str(parts[5]), .StandardNoPad)?
-        let hash = std.crypto.argon2id(std.bytes.of_str(password), salt, costs[0], costs[1], costs[2], wanted.len())?
+
+        let hash = std.crypto.argon2id(
+            std.bytes.of_str(password),
+            salt,
+            costs[0],
+            costs[1],
+            costs[2],
+            wanted.len(),
+        )?
+
         std.crypto.ct_eq(hash, wanted)
     }
+
     same ?? false
 }
 

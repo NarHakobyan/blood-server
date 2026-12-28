@@ -14,7 +14,8 @@ pub service Documentation {
     fn document() -> http.Response
 }
 
-/// Answers with `json`, which is made once when the server starts, or 404 when documentation is off.
+/// Answers with `json`, which is made once when the server starts,
+/// or 404 when documentation is off.
 pub layer Documentation.Live(json: Option<str>): Documentation {
     fn page() -> http.Response {
         if json is .None { return http.Response.status_problem(404) }
@@ -23,7 +24,8 @@ pub layer Documentation.Live(json: Option<str>): Documentation {
 
     fn document() -> http.Response {
         match json {
-            .Some(text) => http.Response.text(200, text.clone()).with_content_type("application/json")
+            .Some(text) => http.Response.text(200, text.clone())
+                .with_content_type("application/json")
             .None => http.Response.status_problem(404)
         }
     }
