@@ -36,7 +36,7 @@ pub struct NAMEPage { pub data: Vec<NAMEView>, pub meta: PageMeta }
 priv const ENTITY: str = r###"namespace app
 
 @derive(aorta.orm.Entity)
-@aorta.orm.Entity(table: "FOLDER")
+@aorta.orm.Entity(table: "FOLDER", index_together: "created_at, id")
 pub struct NAMEEntity {
     pub id: aorta.Id,
     @aorta.orm.Entity(created: true)

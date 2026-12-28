@@ -2,7 +2,7 @@ namespace app
 
 /// Someone who registered. It holds the password's hash, so it can't be printed by accident.
 @derive(aorta.orm.Entity)
-@aorta.orm.Entity(table: "users")
+@aorta.orm.Entity(table: "users", index_together: "created_at, id")
 pub struct UserEntity {
     pub id: aorta.Id,
     @aorta.orm.Entity(created: true)

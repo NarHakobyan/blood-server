@@ -2,13 +2,14 @@ namespace app
 
 /// A post. What it says is in its translations.
 @derive(aorta.orm.Entity)
-@aorta.orm.Entity(table: "posts")
+@aorta.orm.Entity(table: "posts", index_together: "created_at, id")
 pub struct PostEntity {
     pub id: aorta.Id,
     @aorta.orm.Entity(created: true)
     pub created_at: std.time.Timestamp,
     @aorta.orm.Entity(updated: true)
     pub updated_at: std.time.Timestamp,
+    @aorta.orm.Entity(index: true)
     pub user_id: aorta.Id,
     @aorta.orm.Entity(here: "user_id", on_delete: "CASCADE", on_update: "CASCADE")
     pub user: aorta.orm.One<UserEntity>,

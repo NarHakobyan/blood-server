@@ -1,0 +1,18 @@
+namespace app
+
+priv fn add_list_indexes() -> Step {
+    Step {
+        version: 4
+        name: "add_list_indexes"
+        up: """
+            CREATE INDEX "posts_created_at_id_idx" ON "posts" ("created_at", "id");
+            CREATE INDEX "posts_user_id_idx" ON "posts" ("user_id");
+            CREATE INDEX "users_created_at_id_idx" ON "users" ("created_at", "id");
+            """
+        down: """
+            DROP INDEX "posts_created_at_id_idx";
+            DROP INDEX "posts_user_id_idx";
+            DROP INDEX "users_created_at_id_idx";
+            """
+    }
+}

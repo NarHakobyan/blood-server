@@ -10,7 +10,9 @@ pub struct Step {
 
 /// The migrations, oldest first: one file each in `migrations/`. Never change one that has run
 /// anywhere: add a new one.
-pub fn schema() -> Vec<Step> { [create_users_table(), add_user_settings(), add_posts_table()] }
+pub fn schema() -> Vec<Step> {
+    [create_users_table(), add_user_settings(), add_posts_table(), add_list_indexes()]
+}
 
 /// Every entity's table. A new migration is what the database lacks to match them.
 pub fn entities() -> Vec<aorta.orm.Table> {
