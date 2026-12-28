@@ -87,6 +87,7 @@ Only here: `src/tools/` has the command-line programs, and `src/test_support_tes
 | `@Auth`, `RolesGuard`, `@PublicRoute` | `@aorta.roles`, `@aorta.signed_in`, `@aorta.public`; a route without one doesn't compile | `aorta/guard_tests`, `aorta/refusals` |
 | `@AuthUser` | `aorta.CurrentUser` | `aorta/guard_tests` |
 | Commands and queries (`@nestjs/cqrs`) | `UserCommands`, `PostCommands` and `PostQueries`: services, without a bus | `post_controller_tests` |
+| Events (`@nestjs/cqrs`) | `aorta.events`, ready to use. Nothing here publishes one, as in the original | `aorta/bus_tests`, `aorta/handler_tests` |
 | `nestjs-i18n`, `TranslationService` | `src/shared/services/translation_service.blood`, `src/i18n/` | `user_controller_tests` |
 | Choosing a language from headers or `?lang` | `aorta.CurrentLanguage` | `aorta/scope_tests` |
 | A text in every language (`@TranslationsField`) | `src/modules/post/post_service.blood` | `post_controller_tests` |
@@ -132,6 +133,7 @@ Only here: `src/tools/` has the command-line programs, and `src/test_support_tes
 | Node, Bun and Deno | Blood compiles to a program of its own |
 | Hot reload with Vite | Blood has no equivalent. Restart after a change |
 | `save()` that finds out what changed, cascades in the application, subscribers, lazy relations, entity inheritance, many-to-many relations and `synchronize` | [Entities don't track changes](../aorta/docs/adr/0003-entities-dont-track-changes.md), and nothing here used the rest |
+| Sagas and aggregate roots of `@nestjs/cqrs` | The original has none. [An event handler can run commands](../aorta/README.md#coming-from-nestjscqrs), and [entities don't track changes](../aorta/docs/adr/0003-entities-dont-track-changes.md) |
 | `docker-compose_mysql.yml` | Blood's `sql` has no MySQL adapter |
 | Listening for NATS messages | The original connects, but has no handlers |
 | `findByUsernameOrEmail`, `fullName` | Nothing calls them, and `username` isn't a column |
