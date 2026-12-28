@@ -36,6 +36,7 @@ pub fn main() -> u8 {
             aorta.Undocumented { route, type_name } => return stop(
                 "$route uses $type_name, which src/setup_swagger.blood doesn't list.",
             )
+            aorta.GuardError { route } => return stop("$route has no access rule.")
         }
 
         let documentation: Option<str> = if settings.enable_documentation {

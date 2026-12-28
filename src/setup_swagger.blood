@@ -31,8 +31,9 @@ pub layer Documentation.Live(json: Option<str>): Documentation {
     }
 }
 
-/// Describes every route. Fails when a route uses a type that isn't listed here.
-pub fn api_document(version: str) -> str fails { aorta.Undocumented } {
+/// Describes every route. Fails when a route uses a type that isn't listed here, or has no access
+/// rule.
+pub fn api_document(version: str) -> str fails { aorta.Undocumented, aorta.GuardError } {
     aorta.Docs.new("API", version)
         .with<Login>()
         .with<SignedIn>()
