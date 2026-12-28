@@ -1,8 +1,9 @@
 namespace app.tools.migrate
 
-/// `blood run app.tools.migrate.main -- run|show|revert|check|generate <name>`: brings the database
-/// up to date, lists what has run, undoes the newest migration, says whether the entities and the
-/// database agree, or writes the migration that makes them.
+/// `blood run app.tools.migrate.main -- run|show|revert|check|generate <name>|mark <version>`: brings
+/// the database up to date, lists what has run, undoes the newest migration, says whether the
+/// entities and the database agree, writes the migration that makes them, or says that those up to a
+/// version have run already.
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         let settings = aorta.config.load<app.Settings>("app.toml") catch {
@@ -57,7 +58,8 @@ priv fn carry_out(args: Vec<str>) -> u8
         "show" => show()?
         "check" => check()?
         "generate" => generate(args.get_cloned(1) ?? "")?
-        _ => say(2, "Say what to do: run, show, revert, check or generate <name>.")
+        "mark" => mark(args.get_cloned(1) ?? "")?
+        _ => say(2, "Say what to do: run, show, revert, check, generate <name> or mark <version>.")
     }
 }
 
@@ -114,6 +116,19 @@ priv fn generate(name: str) -> u8
         0,
         "Read it, then add it to the end of the list in `schema` in src/database/migrations.blood:\n\n    ${name}()",
     )
+}
+
+/// Says that the migrations up to `version` have run, and answers the exit status.
+priv fn mark(version: str) -> u8 needs { sql.Db, std.sys.Stdio } fails { sql.Error } {
+    let known = [s.version for s in app.schema()]
+    let wanted: Option<i64> = try std.num.parse_i64(version)
+    let .Some(last) = wanted else {
+        return say(2, "Give the version of the last migration that this database already has.")
+    }
+
+    if !known.contains(last) { return say(2, "There is no migration $last.") }
+
+    say(0, "Marked ${app.mark_as_run(last)?} migrations as run, without running them.")
 }
 
 /// How the database differs from the entities. Says what it leaves alone.

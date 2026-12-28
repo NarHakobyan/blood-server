@@ -38,6 +38,7 @@ To run everything in containers instead, use `docker compose up`. If you cloned 
 | `blood run app.tools.generate.main -- Book books` | Writes a new module with its entity and tests, and says where to plug it in |
 | `blood run app.tools.migrate.main -- generate add_price` | Writes the migration that makes the database match the entities |
 | `blood run app.tools.migrate.main -- show` | Lists migrations; `run` and `revert` apply and undo them, and `check` says whether the entities and the database agree |
+| `blood run app.tools.migrate.main -- mark 4` | Says that the migrations up to 4 have run, for a database that has their tables already. Then use `check` |
 | `git config core.hooksPath .githooks` | Checks code and commit messages before each commit |
 | `sh scripts/release.sh 1.2.3` | Makes a release commit and tag |
 

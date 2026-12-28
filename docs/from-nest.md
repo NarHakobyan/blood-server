@@ -108,6 +108,7 @@ Only here: `src/tools/` has the command-line programs, and `src/test_support_tes
 | `@Transactional` | `sql.tx_write` | `auth_controller_tests` |
 | Migrations on start; run, revert and show | `src/database/migrations.blood`, `app.tools.migrate`, `aorta.orm` | `migrations_tests`, `aorta/migration_tests` |
 | `migration:generate`, also with `--check` | `app.tools.migrate`, with `generate` and `check` | `aorta/compare_tests`, `migrations_tests` |
+| `migration:run --fake` | `app.tools.migrate`, with `mark` | `aorta/migration_tests`, `migrations_tests` |
 | Query logging | `ENABLE_ORM_LOGS` | Tried by hand |
 | Asking other services through NATS | `aorta.nats` | `aorta/nats_tests`, and tried against a real server |
 
@@ -132,7 +133,8 @@ Only here: `src/tools/` has the command-line programs, and `src/test_support_tes
 | The `agent` and `chat` modules in its README | They aren't in the repository |
 | Node, Bun and Deno | Blood compiles to a program of its own |
 | Hot reload with Vite | Blood has no equivalent. Restart after a change |
-| `save()` that finds out what changed, cascades in the application, subscribers, lazy relations, entity inheritance, many-to-many relations and `synchronize` | [Entities don't track changes](../aorta/docs/adr/0003-entities-dont-track-changes.md), and nothing here used the rest |
+| `save()` that finds out what changed, cascades in the application, subscribers and lazy relations | [Entities don't track changes](../aorta/docs/adr/0003-entities-dont-track-changes.md) |
+| Entity inheritance and `synchronize` | [They're left out on purpose](../aorta/docs/adr/0007-cover-what-applications-need.md). [What to do instead of these and others](../aorta/README.md#coming-from-typeorm) |
 | Sagas and aggregate roots of `@nestjs/cqrs` | The original has none. [An event handler can run commands](../aorta/README.md#coming-from-nestjscqrs), and [entities don't track changes](../aorta/docs/adr/0003-entities-dont-track-changes.md) |
 | `docker-compose_mysql.yml` | Blood's `sql` has no MySQL adapter |
 | Listening for NATS messages | The original connects, but has no handlers |

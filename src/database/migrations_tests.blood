@@ -36,3 +36,20 @@ test "the entities and the migrations describe the same tables" {
         }
     }
 }
+
+test "migrations can be marked as run without running them" {
+    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+        let db = TestDatabase.open()?
+        defer db.close()?
+
+        provide { sql.pg.Pooled(db.pool) } {
+            for _ in schema() { let _ = revert()? }
+            assert applied()?.is_empty()
+
+            assert mark_as_run(2)? == 2
+            assert applied()? == [1, 2]
+            assert mark_as_run(2)? == 0
+            assert (try mark_as_run(999)) is .Err(.Usage)
+        }
+    }
+}

@@ -6,6 +6,8 @@ pub struct Step {
     pub name: str,
     pub up: str,
     pub down: str,
+    /// For one statement that can't run in a transaction, such as `CREATE INDEX CONCURRENTLY`.
+    pub outside_transaction: bool = false,
 }
 
 /// The migrations, oldest first: one file each in `migrations/`. Never change one that has run
@@ -32,6 +34,7 @@ pub fn migrations() -> Vec<aorta.orm.Migration> {
             name: s.name.clone(),
             up: s.up.clone(),
             down: s.down.clone(),
+            outside_transaction: s.outside_transaction,
         }
         for s in schema()
     ]
@@ -50,4 +53,10 @@ pub fn applied() -> Vec<i64> needs { sql.Db } fails { sql.Error } {
 /// Undoes the newest migration that has run, and answers its name, or `.None` when there is none.
 pub fn revert() -> Option<str> needs { sql.Db } fails { sql.Error } {
     aorta.orm.revert(migrations())?
+}
+
+/// Says that the migrations up to `version` have run, without running them, and answers for how
+/// many it wasn't known yet. Fails with `Usage` if there's no such version.
+pub fn mark_as_run(version: i64) -> u64 needs { sql.Db } fails { sql.Error } {
+    aorta.orm.mark_as_run(migrations(), version)?
 }
