@@ -2,17 +2,11 @@ namespace app
 
 /// `png` or `jpeg` if that's what both the client and the bytes say, or `.None`.
 priv fn image_kind(image: aorta.Upload) -> Option<str> {
-    if image.content_type == "image/png"
-        && std.bytes.starts_with(image.bytes, b"\x89PNG\r\n\x1a\n")
-    {
-        return .Some("png")
-    }
+    if std.mime.sniff(image.bytes) != image.content_type { return .None }
 
-    if image.content_type == "image/jpeg"
-        && std.bytes.starts_with(image.bytes, b"\xff\xd8\xff")
-    {
-        return .Some("jpeg")
+    match image.content_type {
+        "image/png" => .Some("png")
+        "image/jpeg" => .Some("jpeg")
+        _ => .None
     }
-
-    .None
 }

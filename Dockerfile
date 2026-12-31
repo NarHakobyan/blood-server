@@ -2,7 +2,7 @@
 
 # --- Build the server with a fixed version of Blood ---
 FROM debian:trixie-slim AS build
-ARG BLOOD_VERSION=0.0.25
+ARG BLOOD_VERSION=0.0.28
 ARG TARGETARCH
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates clang curl git lld libc6-dev \

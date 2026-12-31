@@ -4,11 +4,11 @@ A web application in [Blood](https://github.com/anomalyco/blood) to start your o
 
 It's also where its framework, [aorta](https://github.com/NarHakobyan/aorta), is developed. The framework is a git submodule in `aorta/`.
 
-> **Experimental.** Blood is pre-alpha and changes without backward compatibility. Its TLS and cryptography are unaudited, and a runtime trap in any handler stops the whole server. Don't use this in production.
+> **Experimental.** Blood is pre-alpha and changes without backward compatibility. Its cryptography is unaudited, including the package that connects it to [AWS-LC](docs/adr/0003-use-aws-lc-for-cryptography.md), and a runtime trap in any handler stops the whole server. Don't use this in production.
 
 ## Run it
 
-You need Blood 0.0.25, Clang 16 or newer, and Docker for the database.
+You need Blood 0.0.28, Clang 16 or newer, and Docker for the database.
 
 ```sh
 git clone --recurse-submodules https://github.com/NarHakobyan/blood-server.git

@@ -25,7 +25,9 @@ pub service AuthV1 {
 }
 
 pub layer Auth.Live(keys: TokenKeys): Auth
-    needs { sql.Db, aorta.Refusals, Images, std.Log, std.sys.Random, std.sys.Clock }
+    needs {
+        sql.Db, crypto.Crypto, aorta.Refusals, Images, std.Log, std.sys.Random, std.sys.Clock,
+    }
 {
     fn login(login: Login) -> SignedIn fails { aorta.Refused } {
         let user = validate_user(login)?

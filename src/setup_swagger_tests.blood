@@ -1,7 +1,7 @@
 namespace app
 
 test "every route is documented, and the document can be read and turned off" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let pool = unreachable_pool()?
         defer pool.close()
         let document = api_document("v1.0.0")?

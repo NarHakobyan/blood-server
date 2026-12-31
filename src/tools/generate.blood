@@ -147,7 +147,7 @@ pub bundle PLURALModule = { PLURAL.Live }
 priv const TESTS: str = r###"namespace app
 
 test "FOLDER are created, listed, changed and deleted by those who may" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -231,7 +231,7 @@ pub fn main() -> u8 {
 
         let name = args[0].clone()
         let plural = args[1].clone()
-        let one = snake(name)
+        let one = std.text.camel_case(name, '_')
         let module = "src/modules/$one"
         if std.sys.Fs.exists(module) ?? true { return say(1, "$module is already there.") }
 
@@ -280,17 +280,6 @@ priv fn is_name(text: str, capital: bool) -> bool {
         })
 }
 
-/// `BlogPost` as `blog_post`.
-priv fn snake(name: str) -> str {
-    let out: str = ""
-    for i in 0..name.len() {
-        if i > 0 && std.text.is_ascii_upper(name.byte(i)) { out.push("_") }
-        out.push(std.text.lower(name[i..i + 1]))
-    }
-
-    out
-}
-
 priv fn filled(template: str, name: str, folder: str) -> str {
     let plural = "${std.text.upper(folder[0..1])}${folder[1..folder.len()]}"
 
@@ -299,5 +288,5 @@ priv fn filled(template: str, name: str, folder: str) -> str {
         .replace("PLURAL", plural)
         .replace("FOLDER", folder)
         .replace("SINGLE", "${std.text.lower(name[0..1])}${name[1..name.len()]}")
-        .replace("SNAKE", snake(name))
+        .replace("SNAKE", std.text.camel_case(name, '_'))
 }

@@ -4,7 +4,7 @@ const DRAFT: str =
     r#"{"title":[{"languageCode":"en_US","text":"Hello"},{"languageCode":"ru_RU","text":"Привет"}],"description":[{"languageCode":"ru_RU","text":"Мир"},{"languageCode":"en_US","text":"World"}]}"#
 
 test "a post is shown in every language, or in the one asked for" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -39,7 +39,7 @@ test "a post is shown in every language, or in the one asked for" {
 }
 
 test "a missing translation falls back instead of failing" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -63,7 +63,7 @@ test "a missing translation falls back instead of failing" {
 }
 
 test "titles and descriptions must come in every language, once" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -94,7 +94,7 @@ test "titles and descriptions must come in every language, once" {
 }
 
 test "only the author or an admin changes or deletes a post" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -142,7 +142,7 @@ test "only the author or an admin changes or deletes a post" {
 }
 
 test "deleting a user deletes their posts" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -165,7 +165,7 @@ test "a post that can't be saved for lack of random numbers is an error in the l
     let buffer = log.Ring.Buffer.new(64)
     defer buffer.close()
 
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 

@@ -1,7 +1,7 @@
 namespace app
 
 test "someone registers, signs in and sees themselves" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -48,7 +48,7 @@ test "someone registers, signs in and sees themselves" {
 }
 
 test "an email can only be registered once" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -70,7 +70,7 @@ test "an email can only be registered once" {
 }
 
 test "a wrong password and an unknown email look the same" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -97,7 +97,7 @@ test "a wrong password and an unknown email look the same" {
 
 test "a token only works if this application signed it, for this kind of use, and it's still valid"
 {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
         let keys = TokenKeys.from(test_settings())?
@@ -147,7 +147,7 @@ test "a token only works if this application signed it, for this kind of use, an
 }
 
 test "registering checks every field at once" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -171,7 +171,7 @@ test "a user who can't be made for lack of random numbers is an error in the log
     let buffer = log.Ring.Buffer.new(64)
     defer buffer.close()
 
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -191,7 +191,7 @@ test "a database that fails is one error in the log" {
     let buffer = log.Ring.Buffer.new(64)
     defer buffer.close()
 
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let pool = unreachable_pool()?
         defer pool.close()
 
@@ -205,12 +205,17 @@ test "a database that fails is one error in the log" {
 }
 
 test "a password hash only matches its own password" {
-    provide { std.sys.Host } {
+    provide { TestHost } {
         let hash = hash_password("secret1")?
         assert hash.starts_with("$$argon2id$$v=19$$m=19456,t=2,p=1$$")
-        assert is_password("secret1", hash)
-        assert !is_password("secret2", hash)
+        assert is_password("secret1", hash)?
+        assert !is_password("secret2", hash)?
         assert hash_password("secret1")? != hash
+
+        // Made on Blood 0.0.25, by another implementation of Argon2.
+        let older = "$$argon2id$$v=19$$m=19456,t=2,p=1$$8SS5pxYKNSVHlFU2HqYRKw$$YBEd3PtDUF4lvkNFTfbtgZb7kozDjuagN/632Yl4uhA"
+        assert is_password("secret1", older)?
+        assert !is_password("secret2", older)?
 
         for broken in [
             "",
@@ -218,7 +223,7 @@ test "a password hash only matches its own password" {
             "$$argon2id$$v=19$$m=0,t=0,p=0$$AA$$AA",
             "$$2b$$10$$abcdefghijklmnopqrstuv",
         ] {
-            assert !is_password("secret1", broken)
+            assert !is_password("secret1", broken)?
         }
     }
 }

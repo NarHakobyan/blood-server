@@ -1,7 +1,7 @@
 namespace app
 
 test "migrations can be undone one by one and run again" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -23,7 +23,7 @@ test "migrations can be undone one by one and run again" {
 }
 
 test "the entities and the migrations describe the same tables" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -38,7 +38,7 @@ test "the entities and the migrations describe the same tables" {
 }
 
 test "migrations can be marked as run without running them" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 

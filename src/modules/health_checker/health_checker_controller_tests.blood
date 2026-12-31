@@ -1,7 +1,7 @@
 namespace app
 
 test "health is ok while the database answers" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -15,7 +15,7 @@ test "health is ok while the database answers" {
 }
 
 test "without a database, health says so and signing in is unavailable rather than refused" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let pool = unreachable_pool()?
         defer pool.close()
         let keys = TokenKeys.from(test_settings())?
@@ -56,7 +56,7 @@ test "without a database, health says so and signing in is unavailable rather th
 }
 
 test "a service that can't be reached makes health fail, and says which" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let pool = unreachable_pool()?
         defer pool.close()
         let nowhere = aorta.nats.Server { host: "127.0.0.1", port: 1 }

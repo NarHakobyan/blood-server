@@ -37,7 +37,7 @@ priv fn test_bucket() -> aorta.s3.Bucket {
 
 test "an avatar is stored and remembered" {
     provide {
-        std.sys.Host,
+        TestHost,
         std.Log.Null,
         http.Client.Stub(http.ClientStubConfig { default_reply: .Some(.Ok { status: 200 }) }),
     } {
@@ -56,7 +56,7 @@ test "an avatar is stored and remembered" {
 
 test "only real images are stored, and a store that fails keeps the user from being created" {
     provide {
-        std.sys.Host,
+        TestHost,
         std.Log.Null,
         http.Client.Stub(http.ClientStubConfig { default_reply: .Some(.Ok { status: 500 }) }),
     } {
@@ -87,11 +87,32 @@ test "only real images are stored, and a store that fails keeps the user from be
     }
 }
 
+test "an image has to be what the client says it is" {
+    let jpeg: Vec<u8> = [0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]
+
+    for (says, bytes, kind) in [
+        ("image/png", png(), Option.Some("png")),
+        ("image/jpeg", jpeg.clone(), .Some("jpeg")),
+        ("image/png", jpeg, .None),
+        ("image/gif", std.bytes.of_str("GIF89a"), .None),
+        ("image/png", [], .None),
+    ] {
+        let image = aorta.Upload {
+            field: "avatar",
+            filename: "me",
+            content_type: says.clone(),
+            bytes: bytes.clone(),
+        }
+
+        assert image_kind(image) == kind
+    }
+}
+
 test "an avatar that gets no name for lack of random numbers is an error in the log" {
     let buffer = log.Ring.Buffer.new(64)
     defer buffer.close()
 
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 

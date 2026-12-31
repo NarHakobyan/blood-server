@@ -7,51 +7,60 @@ pub fn iso(time: std.time.Timestamp) -> str {
     "${text[0..text.len() - 6]}Z"
 }
 
-// Argon2id with the cost OWASP recommends: 19 MiB, 2 passes, 1 lane.
-priv const MEMORY_KIB: u32 = 19456
-priv const PASSES: u32 = 2
-priv const LANES: u32 = 1
+/// Argon2id with the cost OWASP recommends: 19 MiB, 2 passes, 1 lane.
+priv const COST: crypto.argon2.Params = crypto.argon2.Params {
+    mem_kib: 19456,
+    iterations: 2,
+    parallelism: 1,
+}
 
 /// How every hash made with this cost starts.
-priv const HASH_START: str = "$$argon2id$$v=19$$m=$MEMORY_KIB,t=$PASSES,p=$LANES$$"
+priv const HASH_START: str =
+    "$$argon2id$$v=19$$m=${COST.mem_kib},t=${COST.iterations},p=${COST.parallelism}$$"
 
 /// Hashes `password` for storage: `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`.
 pub fn hash_password(password: str) -> str
-    needs { std.sys.Random }
-    fails { std.os.Errno, std.crypto.Argon2Error }
+    needs { std.sys.Random, crypto.Crypto }
+    fails { std.os.Errno, crypto.Error }
 {
     let salt = std.sys.Random.bytes(16)?
-    let hash = std.crypto.argon2id(std.bytes.of_str(password), salt, MEMORY_KIB, PASSES, LANES, 32)?
+    let hash = crypto.argon2.hash(std.bytes.of_str(password), salt, COST)?
 
     "$HASH_START${encoded(salt)}$$${encoded(hash)}"
 }
 
 /// Whether `password` is the one that was hashed as `stored`.
-pub fn is_password(password: str, stored: str) -> bool {
+pub fn is_password(password: str, stored: str) -> bool
+    needs { crypto.Crypto }
+    fails { crypto.Error }
+{
     let parts = stored.split("$$")
     if parts.len() != 6 || parts[1] != "argon2id" || parts[2] != "v=19" { return false }
 
-    // What can't be read, or has costs that Argon2 doesn't accept, can't be a real hash.
-    let same: Option<bool> = try {
-        let costs = [std.num.parse_u32(c[2..c.len()])? for c in parts[3].split(",") if c.len() > 2]
-        if costs.len() != 3 { return false }
-
-        let salt = std.enc.base64_decode_vec(std.bytes.of_str(parts[4]), .StandardNoPad)?
-        let wanted = std.enc.base64_decode_vec(std.bytes.of_str(parts[5]), .StandardNoPad)?
-
-        let hash = std.crypto.argon2id(
-            std.bytes.of_str(password),
-            salt,
-            costs[0],
-            costs[1],
-            costs[2],
-            wanted.len(),
-        )?
-
-        std.crypto.ct_eq(hash, wanted)
+    let read: Option<(Vec<u32>, Vec<u8>, Vec<u8>)> = try {
+        (
+            [std.num.parse_u32(c[2..c.len()])? for c in parts[3].split(",") if c.len() > 2],
+            std.enc.base64_decode_vec(std.bytes.of_str(parts[4]), .StandardNoPad)?,
+            std.enc.base64_decode_vec(std.bytes.of_str(parts[5]), .StandardNoPad)?,
+        )
     }
 
-    same ?? false
+    let .Some((costs, salt, wanted)) = read else { return false }
+    if costs.len() != 3 { return false }
+
+    let params = crypto.argon2.Params {
+        mem_kib: costs[0],
+        iterations: costs[1],
+        parallelism: costs[2],
+    }
+
+    let hash = crypto.argon2.hash(std.bytes.of_str(password), salt, params, wanted.len()) catch {
+        // Argon2 doesn't accept these costs, so this can't be a real hash.
+        crypto.Error.InvalidParams | crypto.Error.InvalidOutputLength => return false
+        e => fail e
+    }
+
+    std.crypto.ct_eq(hash, wanted)
 }
 
 priv fn encoded(bytes: Vec<u8>) -> str { std.enc.base64_str(bytes, .StandardNoPad) }

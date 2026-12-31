@@ -1,5 +1,8 @@
 namespace app
 
+/// What a test needs from the machine, with the same cryptography as the server.
+bundle TestHost = { std.sys.Host, Cryptography }
+
 /// A schema of its own in the test database, gone when the test ends.
 linear struct TestDatabase { pub pool: sql.pg.Pool, priv url: str, priv schema: str }
 

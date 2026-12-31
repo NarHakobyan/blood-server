@@ -3,7 +3,7 @@ namespace app
 fn emails(page: UserPage) -> Vec<str> { [u.email.clone() ?? "" for u in page.data] }
 
 test "a user is found by id, and only by people who signed in" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -29,7 +29,7 @@ test "a user is found by id, and only by people who signed in" {
 }
 
 test "users are listed in pages, in either order" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -79,7 +79,7 @@ test "users are listed in pages, in either order" {
 }
 
 test "searching takes the words literally" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -109,7 +109,7 @@ test "searching takes the words literally" {
 }
 
 test "a greeting is in the language the request asks for" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 
@@ -129,7 +129,7 @@ test "a greeting is in the language the request asks for" {
 }
 
 test "admins may do what users may" {
-    provide { std.sys.Host, std.Log.Null, http.Client.Stub(.empty()) } {
+    provide { TestHost, std.Log.Null, http.Client.Stub(.empty()) } {
         let db = TestDatabase.open()?
         defer db.close()?
 

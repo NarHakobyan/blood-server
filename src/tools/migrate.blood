@@ -5,7 +5,7 @@ namespace app.tools.migrate
 /// entities and the database agree, writes the migration that makes them, or says that those up to a
 /// version have run already.
 pub fn main() -> u8 {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, app.Cryptography } {
         let settings = aorta.config.load<app.Settings>("app.toml") catch {
             e => return say(1, "Fix these settings:\n$e")
         }

@@ -31,7 +31,7 @@ jobs:
           submodules: true
       - name: Install Blood
         env:
-          BLOOD_VERSION: 0.0.25
+          BLOOD_VERSION: 0.0.28
         run: |
           set -eu
           archive="blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
